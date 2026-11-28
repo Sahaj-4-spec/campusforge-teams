@@ -3,7 +3,6 @@ import { useLocation, useNavigate } from "react-router-dom";
 import {
   ArrowRight,
   CalendarDays,
-  Check,
   Eye,
   EyeOff,
   Github,
@@ -328,5 +327,4 @@ export default function AuthScreen({ onAuthenticated, onTryDemo }) {
       </div>
     </main>
   );
-}
 }
