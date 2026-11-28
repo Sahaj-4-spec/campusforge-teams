@@ -2223,7 +2223,7 @@ mod tests {
 
     #[test]
     fn privacy_shield_redacts_multiline_private_keys_before_provider_use() {
-        let secret = "-----BEGIN PRIVATE KEY-----\\nFAKE_PRIVATE_KEY_MATERIAL\\n-----END PRIVATE KEY-----";
+        let secret = "-----BEGIN PRIVATE KEY-----\nFAKE_PRIVATE_KEY_MATERIAL\n-----END PRIVATE KEY-----";
         let redacted = redact_sensitive_text(secret);
         assert!(!redacted.contains("FAKE_PRIVATE_KEY_MATERIAL"));
         assert!(redacted.contains("[REDACTED_PRIVATE_KEY]"));
