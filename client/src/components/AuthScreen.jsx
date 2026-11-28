@@ -368,3 +368,4 @@ export default function AuthScreen({ onAuthenticated, onTryDemo }) {
       </div>
     </main>
   );
+}
