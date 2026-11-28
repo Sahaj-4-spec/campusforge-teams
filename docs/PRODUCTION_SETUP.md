@@ -127,3 +127,6 @@ A manual snapshot of the production Neon `main` branch was created before furthe
 - Neon snapshot schedule was empty before and after the manual snapshot; no recurring retention policy is configured. The restored drill branch could not be marked protected because the current Neon plan had reached its protected-branch limit.
 
 Before launch, set and approve an automatic snapshot/PITR retention policy appropriate for the chosen Neon plan and verify restore against a populated test dataset. Do not claim customer-data recovery until a representative populated restore has been exercised.
+
+
+See [User and Owner Credential Security](USER_AND_OWNER_CREDENTIAL_SECURITY.md) for production secret generation, owner account protection and rotation guidance.

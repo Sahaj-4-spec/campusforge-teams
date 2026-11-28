@@ -54,8 +54,10 @@ services:
         value: "false"
       - key: DATABASE_URL
         sync: false
+      # Set manually in Render with the output of `openssl rand -hex 32`.
+      # Keep it unique to production; never reuse the preview signing key.
       - key: JWT_SECRET
-        generateValue: true
+        sync: false
       - key: FRONTEND_ORIGIN
         sync: false
       - key: FRONTEND_REDIRECT_ORIGIN

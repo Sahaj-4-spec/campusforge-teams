@@ -27,6 +27,12 @@ use tower_http::{cors::CorsLayer, trace::TraceLayer};
 
 use crate::state::AppState;
 
+fn safe_request_path(uri: &axum::http::Uri) -> &str {
+    // OAuth callbacks carry one-time authorization codes and state in the query.
+    // Never place query strings into HTTP trace spans or application logs.
+    uri.path()
+}
+
 fn parse_frontend_origins(raw: &str, require_https: bool) -> Result<Vec<HeaderValue>, Box<dyn std::error::Error>> {
     let mut origins = Vec::new();
 
@@ -105,6 +111,59 @@ fn should_run_migrations(configured: Option<&str>, production_mode: bool) -> Res
     }
 }
 
+/// Validate the session-signing key before accepting traffic. Production requires
+/// exactly 32 random bytes encoded as 64 hexadecimal characters, so the sample
+/// development placeholder can never become a live signing key.
+fn validate_jwt_secret(secret: &str, production_mode: bool) -> Result<(), &'static str> {
+    let value = secret.trim();
+    if value != secret || value.len() < 32 {
+        return Err("JWT_SECRET must be at least 32 non-whitespace characters");
+    }
+
+    let normalized = value.to_ascii_lowercase();
+    let placeholder_markers = [
+        "replace_this",
+        "changeme",
+        "change-me",
+        "change_me",
+        "your_secret",
+        "your-secret",
+        "placeholder",
+        "example",
+        "test-secret",
+        "development-secret",
+        "default-secret",
+    ];
+    if placeholder_markers.iter().any(|marker| normalized.contains(marker)) {
+        return Err("JWT_SECRET contains a known placeholder; generate a unique random secret");
+    }
+
+    if production_mode {
+        if value.len() != 64 || !value.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return Err("Production JWT_SECRET must be 64 hexadecimal characters from 32 random bytes");
+        }
+        let decoded = value.as_bytes().chunks_exact(2)
+            .map(|pair| {
+                let high = (pair[0] as char).to_digit(16).ok_or(
+                    "Production JWT_SECRET must be valid hexadecimal"
+                )?;
+                let low = (pair[1] as char).to_digit(16).ok_or(
+                    "Production JWT_SECRET must be valid hexadecimal"
+                )?;
+                Ok(((high << 4) | low) as u8)
+            })
+            .collect::<Result<Vec<_>, &'static str>>()?;
+        let distinct_bytes = decoded.iter().copied()
+            .collect::<std::collections::HashSet<_>>()
+            .len();
+        if distinct_bytes < 12 {
+            return Err("Production JWT_SECRET does not look sufficiently random");
+        }
+    }
+
+    Ok(())
+}
+
 fn validate_database_tls(database_url: &str, production_mode: bool) -> Result<(), &'static str> {
     if !production_mode {
         return Ok(());
@@ -170,10 +229,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .is_ok_and(|value| value.eq_ignore_ascii_case("production"));
     validate_database_tls(&database_url, production_mode)?;
     let jwt_secret = std::env::var("JWT_SECRET")
-        .map_err(|_| "JWT_SECRET must contain at least 32 characters")?;
-    if jwt_secret.len() < 32 {
-        return Err("JWT_SECRET must contain at least 32 characters".into());
-    }
+        .map_err(|_| "JWT_SECRET must be set before starting CampusForge API")?;
+    validate_jwt_secret(&jwt_secret, production_mode)?;
 
     // Comma-separated exact origins allow isolated preview domains without
     // weakening credentialed CORS to a wildcard.
@@ -285,7 +342,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .nest("/ws", realtime::router())
         .with_state(state)
         .layer(cors)
-        .layer(TraceLayer::new_for_http());
+        .layer(TraceLayer::new_for_http().make_span_with(
+            |request: &axum::http::Request<axum::body::Body>| {
+                tracing::info_span!(
+                    "http_request",
+                    method = %request.method(),
+                    path = %safe_request_path(request.uri()),
+                    version = ?request.version()
+                )
+            },
+        ));
 
     let port = std::env::var("PORT")
         .unwrap_or_else(|_| "5000".to_string())
@@ -413,5 +479,69 @@ mod database_tls_configuration_tests {
     #[test]
     fn development_can_use_local_database_settings() {
         assert!(validate_database_tls("postgres://localhost/campusforge_dev", false).is_ok());
+    }
+}
+
+
+#[cfg(test)]
+mod jwt_secret_configuration_tests {
+    use super::validate_jwt_secret;
+
+    const STRONG_PRODUCTION_SECRET: &str =
+        "0123456789abcdeffedcba98765432100123456789abcdeffedcba9876543210";
+
+    #[test]
+    fn local_development_rejects_sample_and_common_placeholder_secrets() {
+        assert!(validate_jwt_secret(
+            "replace_this_with_a_long_random_secret_at_least_32_chars",
+            false
+        ).is_err());
+        assert!(validate_jwt_secret("change-me-change-me-change-me-change-me", false).is_err());
+    }
+
+    #[test]
+    fn production_requires_a_32_byte_hex_key_with_randomness() {
+        assert!(validate_jwt_secret(STRONG_PRODUCTION_SECRET, true).is_ok());
+        assert!(validate_jwt_secret(&"a".repeat(64), true).is_err());
+        assert!(validate_jwt_secret(&"0".repeat(64), true).is_err());
+        assert!(validate_jwt_secret(&"a".repeat(63), true).is_err());
+        assert!(validate_jwt_secret(&"g".repeat(64), true).is_err());
+    }
+
+    #[test]
+    fn production_rejects_the_development_placeholder_even_if_long() {
+        let placeholder = format!("replace_this_{}", STRONG_PRODUCTION_SECRET);
+        assert!(validate_jwt_secret(&placeholder, true).is_err());
+    }
+
+    #[test]
+    fn all_modes_reject_short_or_whitespace_padded_keys() {
+        assert!(validate_jwt_secret("too-short", false).is_err());
+        assert!(validate_jwt_secret("  0123456789abcdef0123456789abcdef", false).is_err());
+    }
+
+    #[test]
+    fn non_production_accepts_a_non_placeholder_development_key() {
+        assert!(validate_jwt_secret(
+            "local-development-key-with-enough-length-123456",
+            false
+        ).is_ok());
+    }
+}
+
+
+#[cfg(test)]
+mod request_logging_tests {
+    use super::safe_request_path;
+
+    #[test]
+    fn request_trace_path_excludes_oauth_codes_and_state_query_values() {
+        let uri = axum::http::Uri::from_static(
+            "/api/auth/google/callback?code=one-time-secret-code&state=browser-bound-state",
+        );
+        let path = safe_request_path(&uri);
+        assert_eq!(path, "/api/auth/google/callback");
+        assert!(!path.contains("one-time-secret-code"));
+        assert!(!path.contains("browser-bound-state"));
     }
 }

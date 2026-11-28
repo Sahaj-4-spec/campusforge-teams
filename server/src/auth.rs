@@ -103,26 +103,78 @@ pub(crate) fn session_token_from_headers(headers: &HeaderMap) -> Option<String> 
     })
 }
 
-/// Require unsafe cookie-authenticated requests to originate from the configured frontend.
+/// Compare an Origin header with one of the configured exact frontend origins.
+/// Paths, credentials, queries and fragments are never accepted as origins.
+fn origin_matches_configured(expected_origins: &str, request_origin: &str) -> bool {
+    let Ok(request_url) = url::Url::parse(request_origin) else {
+        return false;
+    };
+    if !matches!(request_url.scheme(), "http" | "https")
+        || request_url.host_str().is_none()
+        || !request_url.username().is_empty()
+        || request_url.password().is_some()
+        || !matches!(request_url.path(), "" | "/")
+        || request_url.query().is_some()
+        || request_url.fragment().is_some()
+    {
+        return false;
+    }
+    let request_origin = request_url.origin().ascii_serialization();
+    expected_origins.split(',')
+        .map(str::trim)
+        .filter_map(|entry| url::Url::parse(entry).ok())
+        .any(|expected| {
+            matches!(expected.scheme(), "http" | "https")
+                && expected.host_str().is_some()
+                && expected.username().is_empty()
+                && expected.password().is_none()
+                && matches!(expected.path(), "" | "/")
+                && expected.query().is_none()
+                && expected.fragment().is_none()
+                && expected.origin().ascii_serialization() == request_origin
+        })
+}
+
+/// Require unsafe cookie-authenticated requests to originate from a configured
+/// exact frontend origin. Multiple comma-separated origins are supported.
 pub(crate) fn frontend_origin_matches(headers: &HeaderMap) -> bool {
     let expected = std::env::var("FRONTEND_ORIGIN")
         .unwrap_or_else(|_| "http://localhost:5173".to_owned());
-    let expected = expected.trim_end_matches('/');
     headers.get(header::ORIGIN)
         .and_then(|value| value.to_str().ok())
-        .is_some_and(|origin| origin == expected)
+        .is_some_and(|origin| origin_matches_configured(&expected, origin))
+}
+
+fn cookie_security_attributes_for(secure: bool) -> &'static str {
+    if secure { "; Secure; SameSite=None" } else { "; SameSite=Lax" }
+}
+
+fn secure_cookie_required(
+    production: bool,
+    cookie_secure_override: Option<&str>,
+    frontend_origin: &str,
+) -> bool {
+    if production {
+        return true;
+    }
+    match cookie_secure_override.map(str::trim) {
+        Some(value) if value.eq_ignore_ascii_case("true") => true,
+        Some(value) if value.eq_ignore_ascii_case("false") => false,
+        _ => frontend_origin.starts_with("https://"),
+    }
 }
 
 fn cookie_security_attributes() -> &'static str {
-    let secure = std::env::var("COOKIE_SECURE")
-        .ok()
-        .map(|value| value.eq_ignore_ascii_case("true"))
-        .unwrap_or_else(|| {
-            std::env::var("FRONTEND_ORIGIN")
-                .unwrap_or_else(|_| "http://localhost:5173".to_owned())
-                .starts_with("https://")
-        });
-    if secure { "; Secure; SameSite=None" } else { "; SameSite=Lax" }
+    let production = std::env::var("CAMPUSFORGE_ENV")
+        .is_ok_and(|value| value.eq_ignore_ascii_case("production"));
+    let override_value = std::env::var("COOKIE_SECURE").ok();
+    let frontend_origin = std::env::var("FRONTEND_ORIGIN")
+        .unwrap_or_else(|_| "http://localhost:5173".to_owned());
+    cookie_security_attributes_for(secure_cookie_required(
+        production,
+        override_value.as_deref(),
+        &frontend_origin,
+    ))
 }
 
 pub(crate) fn session_cookie_header(token: &str, expires_in: i64) -> Result<HeaderValue, StatusCode> {
@@ -945,6 +997,27 @@ pub fn router() -> Router<AppState> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cookie_security_attributes_preserve_secure_defaults() {
+        assert_eq!(cookie_security_attributes_for(true), "; Secure; SameSite=None");
+        assert_eq!(cookie_security_attributes_for(false), "; SameSite=Lax");
+        assert!(secure_cookie_required(true, Some("false"), "http://localhost:5173"));
+        assert!(secure_cookie_required(false, Some("true"), "http://localhost:5173"));
+        assert!(!secure_cookie_required(false, Some("false"), "https://app.example.com"));
+        assert!(secure_cookie_required(false, None, "https://app.example.com"));
+    }
+
+    #[test]
+    fn frontend_origin_matching_supports_multiple_exact_origins() {
+        let configured = "https://app.example.com/, https://preview.example.com";
+        assert!(origin_matches_configured(configured, "https://app.example.com"));
+        assert!(origin_matches_configured(configured, "https://preview.example.com"));
+        assert!(!origin_matches_configured(configured, "https://attacker.example.com"));
+        assert!(!origin_matches_configured(configured, "https://app.example.com.evil.test"));
+        assert!(!origin_matches_configured(configured, "https://app.example.com/path"));
+        assert!(!origin_matches_configured(configured, "null"));
+    }
 
     #[test]
     fn password_reset_token_hash_is_fixed_length_and_one_way() {
