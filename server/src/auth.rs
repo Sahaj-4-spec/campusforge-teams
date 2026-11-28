@@ -149,23 +149,32 @@ fn cookie_security_attributes_for(secure: bool) -> &'static str {
     if secure { "; Secure; SameSite=None" } else { "; SameSite=Lax" }
 }
 
+fn secure_cookie_required(
+    production: bool,
+    cookie_secure_override: Option<&str>,
+    frontend_origin: &str,
+) -> bool {
+    if production {
+        return true;
+    }
+    match cookie_secure_override.map(str::trim) {
+        Some(value) if value.eq_ignore_ascii_case("true") => true,
+        Some(value) if value.eq_ignore_ascii_case("false") => false,
+        _ => frontend_origin.starts_with("https://"),
+    }
+}
+
 fn cookie_security_attributes() -> &'static str {
-    // Production cookies must never be downgraded by COOKIE_SECURE=false.
-    // The explicit override is retained only for local/test environments.
     let production = std::env::var("CAMPUSFORGE_ENV")
         .is_ok_and(|value| value.eq_ignore_ascii_case("production"));
-    let secure = if production {
-        true
-    } else {
-        match std::env::var("COOKIE_SECURE").ok().as_deref().map(str::trim) {
-            Some(value) if value.eq_ignore_ascii_case("true") => true,
-            Some(value) if value.eq_ignore_ascii_case("false") => false,
-            _ => std::env::var("FRONTEND_ORIGIN")
-                .unwrap_or_else(|_| "http://localhost:5173".to_owned())
-                .starts_with("https://"),
-        }
-    };
-    cookie_security_attributes_for(secure)
+    let override_value = std::env::var("COOKIE_SECURE").ok();
+    let frontend_origin = std::env::var("FRONTEND_ORIGIN")
+        .unwrap_or_else(|_| "http://localhost:5173".to_owned());
+    cookie_security_attributes_for(secure_cookie_required(
+        production,
+        override_value.as_deref(),
+        &frontend_origin,
+    ))
 }
 
 pub(crate) fn session_cookie_header(token: &str, expires_in: i64) -> Result<HeaderValue, StatusCode> {
@@ -993,6 +1002,10 @@ mod tests {
     fn cookie_security_attributes_preserve_secure_defaults() {
         assert_eq!(cookie_security_attributes_for(true), "; Secure; SameSite=None");
         assert_eq!(cookie_security_attributes_for(false), "; SameSite=Lax");
+        assert!(secure_cookie_required(true, Some("false"), "http://localhost:5173"));
+        assert!(secure_cookie_required(false, Some("true"), "http://localhost:5173"));
+        assert!(!secure_cookie_required(false, Some("false"), "https://app.example.com"));
+        assert!(secure_cookie_required(false, None, "https://app.example.com"));
     }
 
     #[test]
