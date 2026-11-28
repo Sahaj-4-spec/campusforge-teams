@@ -373,3 +373,8 @@ Latest Track A hardening and recovery changes are merged through PRs [#49](https
 
 
 **Notification privacy:** task and project activity notifications are board-scoped. Only board members and workspace owners/admins can view the inbox item or receive its email; workspace invitation notifications use a separate invitation check. Migration 0016 adds the persisted board scope required for this enforcement.
+
+
+## Account and owner credential security
+
+See [User and Owner Credential Security](docs/USER_AND_OWNER_CREDENTIAL_SECURITY.md) for password/session protections, owner/admin authorization boundaries, server-only secret handling, key generation and rotation guidance, and remaining launch checks.
