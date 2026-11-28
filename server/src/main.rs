@@ -27,6 +27,12 @@ use tower_http::{cors::CorsLayer, trace::TraceLayer};
 
 use crate::state::AppState;
 
+fn safe_request_path(uri: &axum::http::Uri) -> &str {
+    // OAuth callbacks carry one-time authorization codes and state in the query.
+    // Never place query strings into HTTP trace spans or application logs.
+    uri.path()
+}
+
 fn parse_frontend_origins(raw: &str, require_https: bool) -> Result<Vec<HeaderValue>, Box<dyn std::error::Error>> {
     let mut origins = Vec::new();
 
@@ -335,7 +341,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .nest("/ws", realtime::router())
         .with_state(state)
         .layer(cors)
-        .layer(TraceLayer::new_for_http());
+        .layer(TraceLayer::new_for_http().make_span_with(
+            |request: &axum::http::Request<axum::body::Body>| {
+                tracing::info_span!(
+                    "http_request",
+                    method = %request.method(),
+                    path = %safe_request_path(request.uri()),
+                    version = ?request.version()
+                )
+            },
+        ));
 
     let port = std::env::var("PORT")
         .unwrap_or_else(|_| "5000".to_string())
@@ -510,5 +525,22 @@ mod jwt_secret_configuration_tests {
             "local-development-key-with-enough-length-123456",
             false
         ).is_ok());
+    }
+}
+
+
+#[cfg(test)]
+mod request_logging_tests {
+    use super::safe_request_path;
+
+    #[test]
+    fn request_trace_path_excludes_oauth_codes_and_state_query_values() {
+        let uri = axum::http::Uri::from_static(
+            "/api/auth/google/callback?code=one-time-secret-code&state=browser-bound-state",
+        );
+        let path = safe_request_path(&uri);
+        assert_eq!(path, "/api/auth/google/callback");
+        assert!(!path.contains("one-time-secret-code"));
+        assert!(!path.contains("browser-bound-state"));
     }
 }
