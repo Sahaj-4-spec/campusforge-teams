@@ -196,7 +196,7 @@ Track B is not ready for production until all applicable checks pass:
 - Authorization and resource state are re-checked at apply time.
 - Provider secrets are absent from browser bundles, logs, and Git history.
 - Provider timeouts, invalid JSON, refusals, retries, and quota exhaustion fail safely.
-- Conversation export/deletion and retention are tested.
+- Conversation prompts and completions are not persisted in the current release. Retention/export/deletion tests become mandatory before any future conversation-persistence feature is introduced.
 - Provider data-handling terms and user-facing AI disclosure are approved.
 - Security, privacy, cost, accessibility, and multi-user acceptance are signed off.
 
@@ -211,19 +211,19 @@ Track B is not ready for production until all applicable checks pass:
 
 ## 8. Current execution status
 
-**Implemented in main:** seven assistant modes; authorized, bounded board/task, meeting-note, shared-channel and clean text-file context; provider URL/DNS protections; pattern-based sensitive-data redaction; explicit data-sharing consent; validated task-plan previews with human-approved proposal creation; Project Pulse analytics; provider rate limits; and responsive accessible dialogs. PR #49 is merged and includes SHA-256 proposal rate-limit keys, shared workspace proposal throttling, configurable daily AI request ceilings, PostgreSQL-backed role/assignee/fingerprint regression tests, and environment documentation. CI, Rust compilation/unit tests, dependency audit and CodeQL passed for that change. AI and Project Pulse remain disabled by default; external provider and privacy/cost approval are still release gates.
+**Implemented in main:** seven assistant modes; authorized, bounded board/task, meeting-note, shared-channel and clean text-file context; provider URL/DNS protections; pattern-based sensitive-data redaction; explicit data-sharing consent; validated task-plan previews with human-approved proposal creation; Project Pulse analytics; provider rate limits; and responsive accessible dialogs. PR #49 is merged and includes SHA-256 proposal rate-limit keys, shared workspace proposal throttling, configurable daily AI request ceilings, PostgreSQL-backed role/assignee/fingerprint regression tests, and environment documentation. The B5 offline evaluation suite adds deterministic regression checks for adversarial project text, malformed provider payloads, private-key redaction and task-plan bounds. CI, Rust compilation/unit tests, dependency audit and CodeQL passed for PR #49; the new evaluation tests must pass in the current PR before merge. AI remains disabled by default pending external provider, privacy, and cost approval.
 
 **Still gated before a production release:**
 - External AI provider selection, data-processing/retention terms, training-use confirmation, DPA/legal review, encrypted provider key, cost ceilings and live-provider verification. The feature stays disabled by default until an operator provisions these items.
 - Durable conversation history and a dedicated AI audit schema are intentionally not added yet. Conversations remain in-memory only and are cleared on scope changes/close. A persistence migration must be added after the Track A migration sequence is reconciled and a retention/deletion schedule, user export/delete behavior and access policy are approved. Do not store prompt/answer bodies by default.
 - Streaming responses remain deferred. The current bounded response path preserves full-response validation and redaction; streaming needs an incremental redaction/validation design before it is safe.
 - File summaries support clean UTF-8 text only. PDF parsing, OCR, image understanding and archive extraction are not implemented.
-- Automated tests run in CI; separate two-account browser acceptance, accessibility testing, cost/load testing, provider egress testing and production backup/restore sign-off remain release gates.
-- No provider credentials are present in the repository. The code is merged and the integrated API is deployed, but provider activation remains withheld pending privacy, spend, data-processing and acceptance gates.
+- Automated tests run in CI. The remaining Track B acceptance work is documented in [Track B Evaluation and Release Gates](EVALUATION.md): two-account browser checks, accessibility review, synthetic prompt-injection evaluation against the selected live model, provider-egress tests, cost/load tests and production data-handling sign-off.
+- AI provider credentials must remain outside the repository and frontend. The implementation remains disabled by default until a provider, privacy terms, and a hard monetary budget are approved. Request-count limits are not a monetary spend cap.
 
 
 
-## B4 — Durable human-approved proposals (integrated candidate)
+## B4 — Durable human-approved proposals (merged into main)
 
 The integrated main release adds a durable review workflow on top of the existing authenticated API and SQLx/PostgreSQL data model. Migration 0014 is applied on the current `campusforge_app` database; migrations 0015–0017 are also recorded successful.
 
