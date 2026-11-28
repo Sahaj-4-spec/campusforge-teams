@@ -124,6 +124,7 @@ fn validate_jwt_secret(secret: &str, production_mode: bool) -> Result<(), &'stat
     let placeholder_markers = [
         "replace_this",
         "changeme",
+        "change-me",
         "change_me",
         "your_secret",
         "your-secret",
