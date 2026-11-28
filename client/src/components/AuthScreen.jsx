@@ -166,7 +166,7 @@ export default function AuthScreen({ onAuthenticated, onTryDemo }) {
   }
 
   return (
-    <main className="auth-screen auth-screen-centered">
+    <main className="auth-screen auth-screen-story">
       {import.meta.env.VITE_CAMPUSFORGE_ENVIRONMENT === "preview" && (
         <div
           role="status"
@@ -191,19 +191,67 @@ export default function AuthScreen({ onAuthenticated, onTryDemo }) {
         </div>
       )}
 
-      <div className="auth-shell">
-        <section className="auth-card">
+      <div className="auth-story-layout">
+        <aside className="auth-story-panel" aria-label="CampusForge Teams workspace overview">
+          <div className="auth-story-kicker">
+            <span className="auth-story-kicker-dot" />
+            CAMPUSFORGE TEAMS · ONE SHARED WORKSPACE
+          </div>
+
+          <div className="auth-story-copy">
+            <p className="auth-story-eyebrow">PLAN TOGETHER. MOVE FORWARD.</p>
+            <h2>Make every team effort count.</h2>
+            <p className="auth-story-description">
+              Bring tasks, deadlines, milestones and conversations together,
+              so your team can spend less time coordinating and more time doing.
+            </p>
+
+            <div className="auth-story-benefits">
+              <div className="auth-story-benefit">
+                <span className="auth-story-benefit-icon"><CalendarDays size={18} /></span>
+                <span>
+                  <strong>Stay ahead of deadlines</strong>
+                  <small>Keep key dates and milestones visible.</small>
+                </span>
+              </div>
+              <div className="auth-story-benefit">
+                <span className="auth-story-benefit-icon"><MessageCircle size={18} /></span>
+                <span>
+                  <strong>Keep conversations connected</strong>
+                  <small>Give every project a shared place to discuss.</small>
+                </span>
+              </div>
+              <div className="auth-story-benefit">
+                <span className="auth-story-benefit-icon"><Users size={18} /></span>
+                <span>
+                  <strong>See progress as a team</strong>
+                  <small>Make ownership and next steps easier to follow.</small>
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="auth-story-footer">
+            <span className="auth-story-footer-mark"><img src="/campusforge-mark.svg" alt="" /></span>
+            <span>Organized work. Stronger teamwork.</span>
+            <span className="auth-story-footer-spark" aria-hidden="true"><Sparkles size={17} /></span>
+          </div>
+          <div className="auth-story-orbit auth-story-orbit-one" aria-hidden="true" />
+          <div className="auth-story-orbit auth-story-orbit-two" aria-hidden="true" />
+        </aside>
+
+        <section className="auth-card auth-card-story">
           <a className="brand auth-brand" href="/" aria-label="CampusForge Teams home">
             <span className="brand-mark"><img src="/campusforge-mark.svg" alt="" /></span>
             <span className="brand-name">CampusForge<small>TEAMS WORKSPACE</small></span>
           </a>
 
           <div className="auth-intro">
-            <p className="eyebrow">{isRegister ? "YOUR TEAM STARTS HERE" : "WORKSPACE ACCESS"}</p>
-            <h1>{isRegister ? "Build better work together." : "Your team, in sync."}</h1>
+            <p className="eyebrow">{isRegister ? "CREATE YOUR ACCOUNT" : "SECURE WORKSPACE ACCESS"}</p>
+            <h1>{isRegister ? "Your team starts here." : "Welcome back."}</h1>
             <p>{isRegister
-              ? "Create your account with a verified Google, GitHub, or Discord identity and bring your team into one clear workspace."
-              : "Pick up where your team left off. Your projects, deadlines, and conversations are waiting."}</p>
+              ? "Use a verified Google, GitHub, or Discord identity to create your CampusForge account."
+              : "Sign in to pick up where your team left off."}</p>
           </div>
 
           {!isRegister && (
@@ -281,7 +329,7 @@ export default function AuthScreen({ onAuthenticated, onTryDemo }) {
           )}
           {error && <p className="auth-error" role="alert">{error}</p>}
 
-          <div className="auth-divider"><span>{isRegister ? "Verify and sign up with" : "or continue with"}</span></div>
+          <div className="auth-divider"><span>{isRegister ? "VERIFY AND CONTINUE WITH" : "OR CONTINUE WITH"}</span></div>
 
           <div className="social-auth-grid" aria-label="Social sign-in providers">
             {providers.map(({ id, label, icon: Icon }) => {
@@ -317,13 +365,6 @@ export default function AuthScreen({ onAuthenticated, onTryDemo }) {
             <p className="auth-security"><ShieldCheck size={14} /> Protected sign-in. Your CampusForge session expires after 24 hours.</p>
           )}
         </section>
-
-        <div className="auth-feature-strip" aria-label="CampusForge workspace features">
-          <span><CalendarDays size={15} /> Deadlines</span>
-          <span><MessageCircle size={15} /> Team discussions</span>
-          <span><Users size={15} /> Shared progress</span>
-        </div>
-        <p className="auth-page-note">Less chasing. More meaningful progress.</p>
       </div>
     </main>
   );
