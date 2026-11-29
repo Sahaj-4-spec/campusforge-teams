@@ -48,6 +48,21 @@ function getEmailError(value) {
   return "";
 }
 
+function friendlyOAuthError(value) {
+  const message = typeof value === "string" ? value.trim() : "";
+  const code = message.toLowerCase();
+  if (code.includes("org_internal")) {
+    return "Google currently restricts this app to one Workspace organization. The CampusForge administrator must set Google Auth Platform → Audience → User type to External for personal Gmail and other organizations.";
+  }
+  if (code.includes("access_denied")) {
+    return "Google sign-in was cancelled. Try again or choose another sign-in provider.";
+  }
+  if (code.includes("redirect_uri_mismatch")) {
+    return "Google rejected the callback URL. The CampusForge administrator must register the exact API callback URL in the Google OAuth client.";
+  }
+  return message || "Authentication failed. Please try again.";
+}
+
 export default function AuthScreen({ onAuthenticated, onTryDemo }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -90,7 +105,7 @@ export default function AuthScreen({ onAuthenticated, onTryDemo }) {
     const oauthError = query.get("oauth_error");
     if (hasOAuthError) {
       query.delete("oauth_error");
-      setError(oauthError || "Authentication failed. Please try again.");
+      setError(friendlyOAuthError(oauthError));
     }
 
     const nextPath = isRegister ? "/signup" : "/login";
@@ -120,7 +135,11 @@ export default function AuthScreen({ onAuthenticated, onTryDemo }) {
       await authApi.login({ email: email.trim(), password });
       onAuthenticated();
     } catch (requestError) {
-      setError(requestError.message || "Unable to sign in. Please try again.");
+      if (requestError.message === "Invalid email or password") {
+        setError("Invalid email or password. New CampusForge accounts use verified Google, GitHub, or Discord sign-in. If you created this account with a provider, choose that same provider below.");
+      } else {
+        setError(requestError.message || "Unable to sign in. Please try again.");
+      }
     } finally {
       setBusy(false);
     }
