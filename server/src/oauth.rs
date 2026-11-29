@@ -354,6 +354,23 @@ async fn callback(
     response
 }
 
+/// Convert provider-denial codes into safe, actionable messages.
+/// Never reflect an arbitrary provider-supplied error or description to the user.
+fn provider_error_message(provider: Provider, error: &str) -> &'static str {
+    match (provider, error) {
+        (Provider::Google, "org_internal") =>
+            "Google sign-in is restricted to a Google Workspace organization. The CampusForge administrator must change the Google OAuth audience to External to allow personal Gmail accounts and users from other organizations.",
+        (_, "access_denied") =>
+            "Sign-in was cancelled. You can try again or choose another sign-in provider.",
+        (Provider::Google, "redirect_uri_mismatch") =>
+            "Google rejected the sign-in callback URL. The CampusForge administrator must register the exact API callback URL in the Google OAuth client.",
+        (Provider::Google, "invalid_client") =>
+            "Google rejected the configured OAuth client. The CampusForge administrator must verify the Google client ID and server-side client secret.",
+        _ =>
+            "The identity provider rejected this sign-in. Please ask the CampusForge administrator to review its audience and OAuth client configuration.",
+    }
+}
+
 async fn complete_login(
     state: &AppState,
     provider_name: &str,
@@ -368,8 +385,8 @@ async fn complete_login(
         .ok_or("The sign-in session expired. Please try again.")?;
     consume_state(state, provider, state_value, browser_binding).await?;
 
-    if query.error.is_some() {
-        return Err("Sign-in was cancelled. You can try again.");
+    if let Some(error) = query.error.as_deref() {
+        return Err(provider_error_message(provider, error));
     }
 
     let code = query.code.as_deref()
@@ -772,6 +789,23 @@ pub fn router() -> Router<AppState> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn google_org_internal_error_explains_the_external_audience_fix() {
+        let message = provider_error_message(Provider::Google, "org_internal");
+        assert!(message.contains("Google Workspace organization"));
+        assert!(message.contains("audience to External"));
+        assert!(message.contains("personal Gmail"));
+    }
+
+    #[test]
+    fn oauth_provider_denials_are_safely_normalized() {
+        assert!(provider_error_message(Provider::Google, "access_denied").contains("cancelled"));
+        assert!(provider_error_message(Provider::Github, "access_denied").contains("cancelled"));
+        assert!(provider_error_message(Provider::Google, "redirect_uri_mismatch").contains("callback URL"));
+        assert!(provider_error_message(Provider::Google, "unexpected-provider-text").contains("administrator"));
+        assert!(!provider_error_message(Provider::Google, "unexpected-provider-text").contains("unexpected-provider-text"));
+    }
 
     #[test]
     fn only_supported_providers_are_accepted() {
