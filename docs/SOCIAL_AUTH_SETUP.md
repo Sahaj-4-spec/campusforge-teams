@@ -26,6 +26,40 @@ Register each exact callback URL in that provider's developer console. For produ
 
 Create an OAuth 2.0 Client ID with application type Web application in Google Cloud Console. Add the exact callback URL under Authorized redirect URIs. Configure the OAuth consent screen and authorized domains before opening the app to public users. Google sign-in requests only openid, email, and profile; the API requires Google's email_verified result.
 
+### Google 403 `org_internal` — required audience fix
+
+If Google displays **“Access blocked … only be used within its organisation”** with **`Error 403: org_internal`**, Google is rejecting the account before it returns to the CampusForge API. This is not a bad password, a CampusForge account lookup failure, or a redirect-URI error. Google's [403 error guidance](https://support.google.com/accounts/answer/16668185) and [OAuth app-state overview](https://developers.google.com/identity/protocols/oauth2/production-readiness/overview) define this as an OAuth project restricted to accounts in a specific Google Cloud organization.
+
+CampusForge is intended to support personal Google accounts and users from different organizations. Therefore the Google OAuth project used by the deployed API must use the **External** audience, not **Internal**.
+
+1. Open [Google Cloud Console](https://console.cloud.google.com/) and select the exact project that owns the OAuth client ID stored in the Render API's `GOOGLE_CLIENT_ID`. Changing a different project will not fix the client CampusForge is actually using.
+2. Open **Google Auth Platform → Audience**.
+3. Under **User type**, select **External** and save. Do not leave the app set to Internal; Internal is only for accounts in the project's parent Google Workspace organization.
+4. Keep the app in **Testing** while validating. CampusForge currently requests only Google's basic identity scopes: `openid`, `email`, and `profile`. Google's current OAuth app-state guidance says an External app in Testing that requests only those basic identity scopes can be used by Google accounts without adding each one to the Test users allowlist. If you later add sensitive or restricted scopes, follow Google's updated test-user and verification requirements before requesting them.
+5. Under **Google Auth Platform → Clients**, open the same **Web application** client and verify that its Authorized redirect URI contains this exact API callback:
+
+   `https://campusforge-api-test.onrender.com/api/auth/google/callback`
+
+   Scheme, hostname, path, and trailing slash must match exactly. This is the API callback, not the frontend login URL.
+6. In the Render service **campusforge-api-test**, confirm the non-secret URL settings are:
+   - `OAUTH_REDIRECT_BASE_URL=https://campusforge-api-test.onrender.com`
+   - `FRONTEND_REDIRECT_ORIGIN=https://campusforge-preview.onrender.com`
+   - `FRONTEND_ORIGIN=https://campusforge-preview.onrender.com`
+
+   Keep `GOOGLE_CLIENT_SECRET` only in the Render API's protected environment. Never add it to a `VITE_*` variable, the frontend, GitHub, or chat.
+7. Retry from `https://campusforge-preview.onrender.com/login` in a private browser window, select the Google account that should be allowed, and complete the authorization. Verify the browser returns to CampusForge and receives its HttpOnly session cookie.
+
+If **External** is unavailable or locked by organization policy, ask the Google Cloud organization administrator to permit an External OAuth audience, or create a separate standard Google Cloud project where External apps are allowed. Create a new Web application OAuth client in that project, register the exact callback above, then update `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` together in the Render API's protected environment. Do not paste either secret into the frontend.
+
+CampusForge's Google authorization request does not set Google's `hd` parameter or enforce a Gmail/domain allowlist. The source requests only `openid email profile` and validates that Google returns a verified email. The `org_internal` restriction is controlled by the Google Cloud project's audience.
+
+### Why email/password can also say “Invalid email or password”
+
+- New self-service users are created through verified Google, GitHub, or Discord sign-in. Their database `password_hash` is initially `NULL`, so the email/password endpoint intentionally returns the same generic `Invalid email or password` response used for unknown accounts and incorrect passwords.
+- Return to the same identity provider originally used to create the account. CampusForge does not automatically link an existing account to a new provider merely because the email address matches.
+- Existing legacy accounts that already have a password hash can continue using email/password.
+- A provider-created account can set a CampusForge password through **Forgot password** only when the API's transactional email delivery is configured and the user can receive the reset link. Password reset remains single-use and expires after 30 minutes.
+
 ## 3. GitHub
 
 Create an OAuth App in GitHub Developer Settings. Set its Authorization callback URL to the exact API callback. CampusForge requests read:user and user:email; the API selects a primary verified email, or another verified email if no primary verified email is available.
