@@ -28,7 +28,7 @@ Create an OAuth 2.0 Client ID with application type Web application in Google Cl
 
 ### Google 403 `org_internal` — required audience fix
 
-If Google displays **“Access blocked … only be used within its organisation”** with **`Error 403: org_internal`**, Google is rejecting the account before it returns to the CampusForge API. This is not a bad password, a CampusForge account lookup failure, or a redirect-URI error. Google's documentation defines this code as an OAuth project restricted to accounts in a specific Google Cloud organization.
+If Google displays **“Access blocked … only be used within its organisation”** with **`Error 403: org_internal`**, Google is rejecting the account before it returns to the CampusForge API. This is not a bad password, a CampusForge account lookup failure, or a redirect-URI error. Google's [403 error guidance](https://support.google.com/accounts/answer/16668185) and [OAuth app-state overview](https://developers.google.com/identity/protocols/oauth2/production-readiness/overview) define this as an OAuth project restricted to accounts in a specific Google Cloud organization.
 
 CampusForge is intended to support personal Google accounts and users from different organizations. Therefore the Google OAuth project used by the deployed API must use the **External** audience, not **Internal**.
 
