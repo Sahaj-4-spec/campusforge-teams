@@ -15,7 +15,7 @@ import {
   XCircle,
   CircleHelp,
   Clock3,
-  Command,
+  Menu,
   Filter,
   FolderKanban,
   LayoutDashboard,
@@ -621,7 +621,7 @@ function AppSidebar({
       <div className="sidebar-section-label">WORKSPACE</div>
       <nav className="sidebar-nav" aria-label="Main navigation">
         {navigation.map(({ id, label, icon: Icon }) => (
-          <button className={"nav-item" + (activeView === id ? " active" : "")} key={id} onClick={() => onNavigate(id)} type="button">
+          <button className={"nav-item" + (activeView === id ? " active" : "")} key={id} onClick={() => onNavigate(id)} type="button" aria-current={activeView === id ? "page" : undefined}>
             <Icon size={18} /><span>{label}</span>{id === "Activity" && activityCount > 0 && <span className="nav-count">{Math.min(9, activityCount)}</span>}
           </button>
         ))}
@@ -629,7 +629,7 @@ function AppSidebar({
       <div className="sidebar-section-row"><span className="sidebar-section-label">YOUR PROJECTS</span>{canManageProjects && <button className="sidebar-plus" type="button" onClick={onCreateBoard} aria-label="Create project">+</button>}</div>
       <div className="sidebar-projects">
         {boards.map((board, index) => (
-          <button className={"sidebar-project" + (activeView === "Board" && activeBoardId === board.id ? " selected" : "")} key={board.id} onClick={() => onOpenBoard(board)} type="button">
+          <button className={"sidebar-project" + (activeView === "Board" && activeBoardId === board.id ? " selected" : "")} key={board.id} onClick={() => onOpenBoard(board)} type="button" aria-current={activeView === "Board" && activeBoardId === board.id ? "page" : undefined}>
             <span className={"project-dot dot-color-" + index % 3} />{board.name}
           </button>
         ))}
@@ -800,15 +800,44 @@ export default function App() {
     if (!mobileMenuOpen) return undefined;
 
     const previousBodyOverflow = document.body.style.overflow;
-    const closeOnEscape = (event) => {
-      if (event.key === "Escape") setMobileMenuOpen(false);
+    const previousFocus = document.activeElement;
+    const panel = document.getElementById("mobile-navigation-dialog");
+    const getFocusable = () => Array.from(panel?.querySelectorAll(
+      'button:not([disabled]), select:not([disabled]), input:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+    ) || []);
+    const initialTargets = getFocusable();
+    if (initialTargets.length) initialTargets[0].focus();
+
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setMobileMenuOpen(false);
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const items = getFocusable();
+      if (!items.length) {
+        event.preventDefault();
+        panel?.focus();
+        return;
+      }
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (event.shiftKey && (document.activeElement === first || !panel?.contains(document.activeElement))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (document.activeElement === last || !panel?.contains(document.activeElement))) {
+        event.preventDefault();
+        first.focus();
+      }
     };
 
     document.body.style.overflow = "hidden";
-    window.addEventListener("keydown", closeOnEscape);
+    window.addEventListener("keydown", handleKeyDown, true);
     return () => {
       document.body.style.overflow = previousBodyOverflow;
-      window.removeEventListener("keydown", closeOnEscape);
+      window.removeEventListener("keydown", handleKeyDown, true);
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus();
     };
   }, [mobileMenuOpen]);
 
@@ -1591,6 +1620,7 @@ export default function App() {
   const pageTitle = activeView === "Board" ? activeBoard?.name || "Project board" : activeView === "Overview" ? "Dashboard" : activeView === "Activity" ? "Timeline" : activeView;
   return (
     <div className="app-shell">
+      <a className="skip-link" href="#main-content">Skip to main content</a>
       <AppSidebar
         activeView={activeView}
         activeBoardId={activeBoardId}
@@ -1617,8 +1647,8 @@ export default function App() {
         )}
         <header className="topbar">
           <div className="topbar-left">
-            <button className="mobile-menu-button" type="button" aria-label="Open navigation" aria-expanded={mobileMenuOpen} aria-controls="mobile-navigation-dialog" onClick={() => setMobileMenuOpen((value) => !value)}>
-              <Command size={18} />
+            <button className="mobile-menu-button" type="button" aria-label={mobileMenuOpen ? "Close navigation" : "Open navigation"} aria-expanded={mobileMenuOpen} aria-controls="mobile-navigation-dialog" onClick={() => setMobileMenuOpen((value) => !value)}>
+              <Menu size={19} />
             </button>
             <div className="breadcrumbs"><span>Workspace</span><span className="breadcrumb-divider">/</span><strong>{pageTitle}</strong></div>
           </div>
@@ -1665,6 +1695,7 @@ export default function App() {
               role="dialog"
               aria-modal="true"
               aria-label="CampusForge navigation"
+              tabIndex={-1}
               onClick={(event) => event.stopPropagation()}
             >
               <div className="mobile-nav-heading">
@@ -1694,7 +1725,7 @@ export default function App() {
           </div>
         )}
 
-        <main className="page-content">
+        <main className="page-content" id="main-content" tabIndex={-1}>
           <Suspense fallback={<div className="page-loading-state" role="status">Loading workspace section…</div>}>
             {renderPage()}
           </Suspense>
