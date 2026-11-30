@@ -145,7 +145,7 @@ function WorkloadPanel({ metrics, title = "Team workload" }) {
   );
 }
 
-export function DashboardOverview({ data, currentUser, onOpenBoard, onOpenTask, onCreateTask, onNavigate }) {
+export function DashboardOverview({ data, currentUser, onOpenBoard, onOpenTask, onCreateTask, onNavigate, demoMode = false }) {
   const metrics = getWorkspaceMetrics(data);
   const myTaskIds = new Set(metrics.assignments.filter((assignment) => assignment.user_id === data.current_user_id).map((assignment) => assignment.task_id));
   const recentTasks = metrics.openTasks.filter((task) => myTaskIds.has(task.id)).sort((a, b) => (a.due_date || "9999").localeCompare(b.due_date || "9999")).slice(0, 4);
@@ -197,7 +197,7 @@ export function DashboardOverview({ data, currentUser, onOpenBoard, onOpenTask, 
         </section>
 
         <section className="ref-panel">
-          <PanelTitle icon={ListTodo} title="My tasks" action={<button className="ref-text-action" type="button" onClick={() => onNavigate("My Tasks")}>Open list <ArrowUpRight size={14} /></button>} />
+          <PanelTitle icon={ListTodo} title="My tasks" action={!demoMode && <button className="ref-text-action" type="button" onClick={() => onNavigate("My Tasks")}>Open list <ArrowUpRight size={14} /></button>} />
           {recentTasks.length ? <div className="ref-task-list">{recentTasks.map((task) => <TaskLine key={task.id} task={task} lists={metrics.lists} onOpenTask={onOpenTask} />)}</div> : <p className="ref-empty-copy">You’re all caught up. New open tasks will show here.</p>}
         </section>
 

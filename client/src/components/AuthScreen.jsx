@@ -322,7 +322,7 @@ export default function AuthScreen({ onAuthenticated, onTryDemo }) {
 
           {!isRegister && (
             <button className="auth-demo-button" type="button" onClick={onTryDemo}>
-              <Sparkles size={16} /> Explore the live demo <ArrowRight size={16} />
+              <Sparkles size={16} /> Explore the interactive demo <ArrowRight size={16} />
             </button>
           )}
           {error && <p className="auth-error" role="alert">{error}</p>}

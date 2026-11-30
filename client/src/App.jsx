@@ -81,6 +81,8 @@ const navigation = [
   { id: "Reports", label: "Analytics", icon: BarChart3 }
 ];
 
+const demoNavigationIds = new Set(["Overview", "Projects", "Activity"]);
+
 function initials(name) {
   return (name || "U").split(" ").map((part) => part[0]).join("").slice(0, 2).toUpperCase();
 }
@@ -595,9 +597,12 @@ function ProjectsPage({ data, onOpenBoard, onCreateBoard, canManageProjects }) {
 function AppSidebar({
   activeView, activeBoardId, onNavigate, onOpenBoard, onCreateBoard, boards, currentUser,
   workspaces, currentWorkspaceId, onWorkspaceChange, workspaceName, activityCount, canManageProjects,
-  onSignOut
+  onSignOut, demoMode = false
 }) {
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const visibleNavigation = demoMode
+    ? navigation.filter(({ id }) => demoNavigationIds.has(id))
+    : navigation;
 
   return (
     <aside className="sidebar">
@@ -621,7 +626,7 @@ function AppSidebar({
       </div>
       <div className="sidebar-section-label">WORKSPACE</div>
       <nav className="sidebar-nav" aria-label="Main navigation">
-        {navigation.map(({ id, label, icon: Icon }) => (
+        {visibleNavigation.map(({ id, label, icon: Icon }) => (
           <button className={"nav-item" + (activeView === id ? " active" : "")} key={id} onClick={() => onNavigate(id)} type="button" aria-current={activeView === id ? "page" : undefined}>
             <Icon size={18} /><span>{label}</span>{id === "Activity" && activityCount > 0 && <span className="nav-count">{Math.min(9, activityCount)}</span>}
           </button>
@@ -636,8 +641,8 @@ function AppSidebar({
         ))}
       </div>
       <div className="sidebar-bottom">
-        <button className={"nav-item" + (activeView === "Help" ? " active" : "")} type="button" onClick={() => onNavigate("Help")}><CircleHelp size={18} /><span>Help & support</span></button>
-        <button className={"nav-item" + (activeView === "Settings" ? " active" : "")} type="button" onClick={() => onNavigate("Settings")}><Settings size={18} /><span>Settings</span></button>
+        {!demoMode && <button className={"nav-item" + (activeView === "Help" ? " active" : "")} type="button" onClick={() => onNavigate("Help")}><CircleHelp size={18} /><span>Help & support</span></button>}
+        {!demoMode && <button className={"nav-item" + (activeView === "Settings" ? " active" : "")} type="button" onClick={() => onNavigate("Settings")}><Settings size={18} /><span>Settings</span></button>}
         <div
           className="profile-menu-wrap"
           onBlur={(event) => {
@@ -658,7 +663,7 @@ function AppSidebar({
             <Avatar name={currentUser?.full_name || "You"} />
             <span className="profile-copy">
               <strong>{currentUser?.full_name || "Workspace member"}</strong>
-              <small>Signed-in account</small>
+              <small>{demoMode ? "Local demo session" : "Signed-in account"}</small>
             </span>
             <MoreHorizontal size={18} aria-hidden="true" />
           </button>
@@ -668,7 +673,7 @@ function AppSidebar({
                 <strong>{currentUser?.full_name || "Workspace member"}</strong>
                 <small>{currentUser?.email || "Signed-in account"}</small>
               </div>
-              <button
+              {!demoMode && <button
                 type="button"
                 role="menuitem"
                 onClick={() => {
@@ -677,7 +682,7 @@ function AppSidebar({
                 }}
               >
                 <Settings size={15} /> Account settings
-              </button>
+              </button>}
               <button
                 className="profile-menu-signout"
                 type="button"
@@ -687,7 +692,7 @@ function AppSidebar({
                   onSignOut();
                 }}
               >
-                <LogOut size={15} /> Sign out
+                <LogOut size={15} /> {demoMode ? "Exit demo" : "Sign out"}
               </button>
             </div>
           )}
@@ -786,7 +791,7 @@ export default function App() {
 
   useEffect(() => {
     function handleGlobalShortcut(event) {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k" && isAuthenticated) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k" && isAuthenticated && !demoMode) {
         if (projectPulseOpen || aiAssistantOpen) return;
         event.preventDefault();
         setCommandPaletteOpen((open) => !open);
@@ -795,7 +800,7 @@ export default function App() {
     }
     window.addEventListener("keydown", handleGlobalShortcut);
     return () => window.removeEventListener("keydown", handleGlobalShortcut);
-  }, [isAuthenticated, projectPulseOpen, aiAssistantOpen]);
+  }, [isAuthenticated, demoMode, projectPulseOpen, aiAssistantOpen]);
 
   useEffect(() => {
     if (!mobileMenuOpen) return undefined;
@@ -1182,12 +1187,14 @@ export default function App() {
   }
 
   function navigate(view) {
+    if (demoMode && !demoNavigationIds.has(view)) return;
     setActiveView(view);
     setSearch("");
     setMobileMenuOpen(false);
   }
 
   function searchWorkspaceTasks(query) {
+    if (demoMode) return;
     setSearch(query);
     setActiveView("My Tasks");
     setMobileMenuOpen(false);
@@ -1583,6 +1590,7 @@ export default function App() {
             onOpenTask={openTask}
             onCreateTask={() => openNewTask()}
             onNavigate={navigate}
+            demoMode={demoMode}
           />
         );
     }
@@ -1620,6 +1628,9 @@ export default function App() {
     );
   }
 
+  const visibleNavigation = demoMode
+    ? navigation.filter(({ id }) => demoNavigationIds.has(id))
+    : navigation;
   const pageTitle = activeView === "Board" ? activeBoard?.name || "Project board" : activeView === "Overview" ? "Dashboard" : activeView === "Activity" ? "Timeline" : activeView;
   return (
     <div className="app-shell">
@@ -1639,12 +1650,13 @@ export default function App() {
         currentUser={currentUser}
         canManageProjects={canManageWorkspace}
         onSignOut={logout}
+        demoMode={demoMode}
       />
       <div className="main-content">
         {loading && <div className="workspace-inline-progress" role="status" aria-label="Updating workspace" />}
         {demoMode && (
           <div className="demo-mode-banner" role="status">
-            <span><Sparkles size={14} /> Interactive demo · Changes are saved only in this browser</span>
+            <span><Sparkles size={14} /> Interactive demo · Sample data · Changes stay in this browser</span>
             <button type="button" onClick={logout}>Exit demo</button>
           </div>
         )}
@@ -1656,7 +1668,7 @@ export default function App() {
             <div className="breadcrumbs"><span>Workspace</span><span className="breadcrumb-divider">/</span><strong>{pageTitle}</strong></div>
           </div>
           <div className="topbar-actions">
-            <button
+            {!demoMode && <button
               className="command-search-trigger"
               type="button"
               onClick={() => setCommandPaletteOpen(true)}
@@ -1667,27 +1679,27 @@ export default function App() {
               <Search size={16} />
               <span>Search tasks, projects, and actions</span>
               <kbd>⌘ K</kbd>
-            </button>
+            </button>}
             <ThemeToggle />
-            {projectPulseEnabled && (
+            {!demoMode && projectPulseEnabled && (
             <button className="ai-assistant-trigger pulse-trigger" type="button" onClick={() => setProjectPulseOpen(true)} aria-haspopup="dialog" aria-expanded={projectPulseOpen} disabled={demoMode} title={demoMode ? "Project Pulse is available for connected workspaces" : "Open Project Pulse"}>
               <Activity size={15} /><span>Project Pulse</span>
             </button>
             )}
-            {aiAssistantEnabled && (
+            {!demoMode && aiAssistantEnabled && (
               <button className="ai-assistant-trigger" type="button" onClick={() => setAiAssistantOpen(true)} aria-haspopup="dialog" aria-expanded={aiAssistantOpen} disabled={demoMode} title={demoMode ? "AI assistant is available for connected workspaces" : "Open AI project assistant"}>
                 <Sparkles size={15} /><span>AI assistant</span>
               </button>
             )}
-            <button className="icon-button notification-button" type="button" aria-label={"Notifications" + (unreadNotifications ? ", " + unreadNotifications + " unread" : "")} onClick={() => navigate("Notifications")}><Bell size={18} />{unreadNotifications > 0 && <span className="notification-count-badge">{Math.min(unreadNotifications, 99)}</span>}</button>
-            <button
+            {!demoMode && <button className="icon-button notification-button" type="button" aria-label={"Notifications" + (unreadNotifications ? ", " + unreadNotifications + " unread" : "")} onClick={() => navigate("Notifications")}><Bell size={18} />{unreadNotifications > 0 && <span className="notification-count-badge">{Math.min(unreadNotifications, 99)}</span>}</button>}
+            {!demoMode && <button
               className="topbar-profile-button"
               type="button"
               aria-label="Open account settings"
               onClick={() => navigate("Settings")}
             >
               <Avatar name={currentUser?.full_name || "You"} />
-            </button>
+            </button>}
           </div>
         </header>
 
@@ -1713,7 +1725,7 @@ export default function App() {
                 </select>
               </label>
               <nav className="mobile-nav-list" aria-label="Workspace navigation">
-                {navigation.map(({ id, label, icon: Icon }) => (
+                {visibleNavigation.map(({ id, label, icon: Icon }) => (
                   <button
                     key={id}
                     type="button"

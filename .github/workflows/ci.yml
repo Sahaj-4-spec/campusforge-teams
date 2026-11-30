@@ -36,6 +36,8 @@ jobs:
         run: npm --prefix client run test:task-move
       - name: Test command palette search ranking
         run: npm --prefix client run test:command-search
+      - name: Test presentation demo data
+        run: npm --prefix client run test:demo
 
   backend:
     name: Rust backend check
