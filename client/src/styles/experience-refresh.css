@@ -2190,3 +2190,44 @@ dialog.feature-modal {
   border-color: #46425d;
   background: #242337;
 }
+
+
+/* Keep the dark "Coming up" highlight paired with its light foreground.
+   This selector intentionally outranks the shared white-card surface rule above. */
+.ref-highlight-card.ref-highlight-dark {
+  color: #f4f8f0;
+  border-color: #263a30;
+  background: #17211c;
+}
+
+.ref-highlight-card.ref-highlight-dark > div,
+.ref-highlight-card.ref-highlight-dark > strong {
+  color: #f4f8f0;
+}
+
+.ref-highlight-card.ref-highlight-dark p {
+  color: #c5d3c8;
+}
+
+.ref-highlight-card.ref-highlight-dark .ref-highlight-foot {
+  color: #d6f17c;
+}
+
+:root[data-theme="dark"] .ref-highlight-card.ref-highlight-dark {
+  color: #f5f7f2;
+  border-color: #34483b;
+  background: #111c17;
+}
+
+:root[data-theme="dark"] .ref-highlight-card.ref-highlight-dark > div,
+:root[data-theme="dark"] .ref-highlight-card.ref-highlight-dark > strong {
+  color: #f5f7f2;
+}
+
+:root[data-theme="dark"] .ref-highlight-card.ref-highlight-dark p {
+  color: #c9d6cc;
+}
+
+:root[data-theme="dark"] .ref-highlight-card.ref-highlight-dark .ref-highlight-foot {
+  color: #dcf58b;
+}
