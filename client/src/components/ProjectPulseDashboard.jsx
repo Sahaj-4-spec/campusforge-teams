@@ -234,7 +234,7 @@ export default function ProjectPulseDashboard({ onClose, boards = [], onOpenTask
                                   : "pulse-partial"
                             )}>{board.health_label === "no_data" ? "No tasks" : board.health_score ?? "Partial"}</span>
                           </div>
-                          <div className="pulse-board-track"><i className={!board.coverage_complete ? "pulse-board-track-partial" : ""} style={{ width: (board.health_score ?? 0) + "%" }} /></div>
+                          <div className="pulse-board-track" aria-hidden="true"><i className={board.health_label === "no_data" ? "pulse-board-track-no-data" : !board.coverage_complete ? "pulse-board-track-partial" : ""} style={{ width: (board.health_score ?? 0) + "%" }} /></div>
                           <small>{board.health_label === "no_data"
                             ? "No tasks in this project yet"
                             : `${humanize(board.health_label)} · ${board.sampled_tasks}/${board.total_tasks} sampled · ${board.overdue_tasks} overdue · ${board.blocked_tasks} blocked · ${board.completed_tasks} completed in sample`}</small>
