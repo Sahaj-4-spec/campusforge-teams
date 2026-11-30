@@ -1434,7 +1434,8 @@ struct PulseCounts {
     unassigned_urgent: usize,
     stale: usize,
     unestimated: usize,
-    score: u8,
+    // No tasks means there is no evidence from which to calculate a health score.
+    score: Option<u8>,
 }
 
 fn is_done_column(name: &str) -> bool {
@@ -1516,7 +1517,8 @@ fn pulse_counts(tasks: &[&PulseTask], now: &DateTime<Utc>) -> PulseCounts {
         unassigned_urgent,
         stale,
         unestimated,
-        score: (100usize.saturating_sub(deductions)).min(100) as u8,
+        score: (open + completed > 0)
+            .then_some((100usize.saturating_sub(deductions)).min(100) as u8),
     }
 }
 
@@ -1733,8 +1735,12 @@ async fn project_pulse(
         board_health.push(PulseBoardHealth {
             board_id: board.id,
             name: truncate_chars(&redact_sensitive_text(&board.name), 100),
-            health_score: coverage_complete.then_some(counts.score),
-            health_label: if coverage_complete { health_label(counts.score) } else { "partial" },
+            health_score: if coverage_complete { counts.score } else { None },
+            health_label: if !coverage_complete {
+                "partial"
+            } else {
+                counts.score.map(health_label).unwrap_or("no_data")
+            },
             total_tasks,
             sampled_tasks: scoped.len(),
             coverage_complete,
@@ -1836,8 +1842,12 @@ async fn project_pulse(
     Ok((no_store_headers(), Json(ProjectPulseResponse {
         generated_at: now,
         scope: if query.board_id.is_some() { "selected_project" } else { "authorized_workspace_projects" },
-        health_score: if sample_capped { None } else { Some(overall.score) },
-        health_label: if sample_capped { "partial" } else { health_label(overall.score) },
+        health_score: if sample_capped { None } else { overall.score },
+        health_label: if sample_capped {
+            "partial"
+        } else {
+            overall.score.map(health_label).unwrap_or("no_data")
+        },
         total_tasks: if board_sample_capped { None } else { Some(total_workspace_tasks) },
         open_tasks: overall.open,
         completed_tasks: overall.completed,
@@ -1882,6 +1892,18 @@ mod pulse_tests {
     }
 
     #[test]
+    fn empty_project_has_no_health_score_instead_of_a_perfect_score() {
+        let now = Utc::now();
+        let counts = pulse_counts(&[], &now);
+
+        assert_eq!(counts.open, 0);
+        assert_eq!(counts.completed, 0);
+        assert_eq!(counts.overdue, 0);
+        assert_eq!(counts.blocked, 0);
+        assert_eq!(counts.score, None);
+    }
+
+    #[test]
     fn project_pulse_counts_multiple_risk_signals() {
         let now = Utc::now();
         let task = PulseTask {
@@ -1905,7 +1927,7 @@ mod pulse_tests {
         assert_eq!(counts.unassigned_urgent, 1);
         assert_eq!(counts.stale, 1);
         assert_eq!(counts.unestimated, 1);
-        assert_eq!(counts.score, 69);
+        assert_eq!(counts.score, Some(69));
     }
 
     #[test]
@@ -1932,7 +1954,7 @@ mod pulse_tests {
         assert_eq!(counts.unassigned_urgent, 0);
         assert_eq!(counts.stale, 0);
         assert_eq!(counts.unestimated, 0);
-        assert_eq!(counts.score, 100);
+        assert_eq!(counts.score, Some(100));
     }
 }
 

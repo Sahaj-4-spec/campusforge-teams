@@ -3239,6 +3239,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 }
 
 .pulse-score-partial .pulse-score-ring { border-color:#d8d5e4; color:#77748b; background:#fbfaff; }
+.pulse-score-no-data .pulse-score-ring { border-color:#e3e1eb; color:#77748b; background:#faf9fc; }
+.pulse-score-text-no-data { color:#77748b; font-size:10px; font-weight:800; text-transform:uppercase; }
+.pulse-board-track i.pulse-board-track-no-data { display:none; }
 
 
 /* Durable AI proposal review drawer */
