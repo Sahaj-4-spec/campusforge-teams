@@ -1187,12 +1187,14 @@ export default function App() {
   }
 
   function navigate(view) {
+    if (demoMode && !["Overview", "Projects", "Activity", "Help"].includes(view)) return;
     setActiveView(view);
     setSearch("");
     setMobileMenuOpen(false);
   }
 
   function searchWorkspaceTasks(query) {
+    if (demoMode) return;
     setSearch(query);
     setActiveView("My Tasks");
     setMobileMenuOpen(false);
@@ -1588,6 +1590,7 @@ export default function App() {
             onOpenTask={openTask}
             onCreateTask={() => openNewTask()}
             onNavigate={navigate}
+            demoMode={demoMode}
           />
         );
     }
