@@ -99,7 +99,7 @@ Never share actual values for `JWT_SECRET`, database connection strings, OAuth c
 For security review, share the variable **name**, whether it is configured, its environment (preview or production), and a redacted error. Never share the value itself.
 
 
-## 6. Browser execution policy
+## 7. Browser execution policy
 
 The integrated preview and production Blueprint now define a Content Security Policy. It defaults to same-origin resources, blocks plugin/object embedding, blocks all framing, and limits scripts to same-origin code. Google Fonts are explicitly allowed because the UI imports the Inter and JetBrains Mono font families. User-uploaded image previews use blob URLs, so `blob:` is allowed only for image/frame/worker sources. The preview API and WebSocket host are explicitly allowlisted.
 
