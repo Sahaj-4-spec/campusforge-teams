@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { authApi } from "../lib/api.js";
 import PasswordRecoveryScreen from "./PasswordRecoveryScreen.jsx";
+import ThemeToggle from "./ThemeToggle.jsx";
 
 function GoogleIcon() {
   return (
@@ -181,10 +182,12 @@ export default function AuthScreen({ onAuthenticated, onTryDemo }) {
   }
 
   if (location.pathname === "/forgot-password" || location.pathname === "/reset-password") {
-    return <PasswordRecoveryScreen />;
+    return <><PasswordRecoveryScreen /><ThemeToggle floating /></>;
   }
 
   return (
+    <>
+    <ThemeToggle floating />
     <main className="auth-screen auth-screen-story">
       <div className="auth-story-layout">
         <aside className="auth-story-panel" aria-label="CampusForge Teams workspace overview">
@@ -362,5 +365,6 @@ export default function AuthScreen({ onAuthenticated, onTryDemo }) {
         </section>
       </div>
     </main>
+    </>
   );
 }
