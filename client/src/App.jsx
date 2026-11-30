@@ -904,7 +904,6 @@ export default function App() {
 
     return () => {
       cancelled = true;
-      cancelled = true;
     };
   }, [isAuthenticated, demoMode]);
 
