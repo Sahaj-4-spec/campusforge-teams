@@ -5,7 +5,8 @@
 **Base branch:** `main`  
 **Submission branch:** `track-b/submission-finalization-2026-11-30`  
 **Track B implementation posture:** Integrated; deterministic CI/security checks passed  
-**AI activation posture:** Disabled by default pending explicit provider, privacy, and monetary-budget approval
+**AI activation posture:** Disabled by default pending explicit provider, privacy, and monetary-budget approval  
+**B5 deterministic acceptance status: complete and merged into `main`.** The offline evaluation suite, provider-response validation regressions, and submission acceptance record are integrated. The final main commit and post-merge test evidence are recorded below.
 
 ## 1. Executive summary
 
