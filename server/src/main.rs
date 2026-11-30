@@ -33,6 +33,40 @@ fn safe_request_path(uri: &axum::http::Uri) -> &str {
     uri.path()
 }
 
+/// Add baseline browser security headers to API responses, including CORS preflight
+/// responses. File-preview handlers may add a more restrictive content policy.
+fn apply_security_headers(headers: &mut axum::http::HeaderMap) {
+    headers.insert(
+        HeaderName::from_static("x-content-type-options"),
+        HeaderValue::from_static("nosniff"),
+    );
+    headers.insert(
+        HeaderName::from_static("x-frame-options"),
+        HeaderValue::from_static("DENY"),
+    );
+    headers.insert(
+        HeaderName::from_static("referrer-policy"),
+        HeaderValue::from_static("strict-origin-when-cross-origin"),
+    );
+    headers.insert(
+        HeaderName::from_static("permissions-policy"),
+        HeaderValue::from_static("camera=(), microphone=(), geolocation=()"),
+    );
+    headers.insert(
+        HeaderName::from_static("strict-transport-security"),
+        HeaderValue::from_static("max-age=31536000; includeSubDomains"),
+    );
+}
+
+async fn security_headers(
+    request: axum::http::Request<axum::body::Body>,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    let mut response = next.run(request).await;
+    apply_security_headers(response.headers_mut());
+    response
+}
+
 fn parse_frontend_origins(raw: &str, require_https: bool) -> Result<Vec<HeaderValue>, Box<dyn std::error::Error>> {
     let mut origins = Vec::new();
 
@@ -342,6 +376,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .nest("/ws", realtime::router())
         .with_state(state)
         .layer(cors)
+        // This layer wraps CORS so preflight and normal API responses receive
+        // the same security headers.
+        .layer(axum::middleware::from_fn(security_headers))
         .layer(TraceLayer::new_for_http().make_span_with(
             |request: &axum::http::Request<axum::body::Body>| {
                 tracing::info_span!(
@@ -367,6 +404,30 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+
+#[cfg(test)]
+mod security_header_tests {
+    use super::apply_security_headers;
+    use axum::http::HeaderMap;
+
+    #[test]
+    fn api_responses_receive_baseline_security_headers() {
+        let mut headers = HeaderMap::new();
+        apply_security_headers(&mut headers);
+
+        assert_eq!(headers["x-content-type-options"], "nosniff");
+        assert_eq!(headers["x-frame-options"], "DENY");
+        assert_eq!(headers["referrer-policy"], "strict-origin-when-cross-origin");
+        assert_eq!(
+            headers["permissions-policy"],
+            "camera=(), microphone=(), geolocation=()"
+        );
+        assert_eq!(
+            headers["strict-transport-security"],
+            "max-age=31536000; includeSubDomains"
+        );
+    }
+}
 
 #[cfg(test)]
 mod cors_origin_tests {

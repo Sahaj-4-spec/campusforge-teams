@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgPool};
 use validator::Validate;
 use sha2::{Digest, Sha256};
+use std::net::IpAddr;
 
 use crate::state::AppState;
 
@@ -500,14 +501,19 @@ fn rate_limit_digest(scope: &str, value: &str) -> String {
     digest.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
+/// Resolve the visitor IP from Cloudflare's edge-to-origin header.
+///
+/// Render routes public web traffic through Cloudflare. Do not use the leftmost
+/// X-Forwarded-For or X-Real-IP value for security limits: those headers can
+/// contain caller-controlled values. CF-Connecting-IP is a single IP value
+/// added by Cloudflare before the request reaches the Render origin.
 fn client_ip(headers: &HeaderMap) -> String {
-    headers.get("x-real-ip").or_else(|| headers.get("x-forwarded-for"))
+    headers
+        .get("cf-connecting-ip")
         .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.split(',').next())
-        .map(str::trim)
-        .filter(|value| !value.is_empty() && value.len() <= 64)
-        .unwrap_or("unknown")
-        .to_owned()
+        .and_then(|value| value.trim().parse::<IpAddr>().ok())
+        .map(|address| address.to_string())
+        .unwrap_or_else(|| "unknown".to_owned())
 }
 
 fn rate_limited() -> (StatusCode, Json<ApiError>) {
@@ -997,6 +1003,35 @@ pub fn router() -> Router<AppState> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rate_limit_ip_uses_cloudflare_header_not_spoofable_forwarded_headers() {
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            "x-forwarded-for",
+            HeaderValue::from_static("203.0.113.99, 198.51.100.7"),
+        );
+        headers.insert(
+            "x-real-ip",
+            HeaderValue::from_static("203.0.113.99"),
+        );
+
+        // The untrusted proxy headers must not influence security rate limits.
+        assert_eq!(client_ip(&headers), "unknown");
+
+        headers.insert(
+            "cf-connecting-ip",
+            HeaderValue::from_static("198.51.100.42"),
+        );
+        assert_eq!(client_ip(&headers), "198.51.100.42");
+
+        // A malformed proxy value must not silently fall back to spoofable XFF.
+        headers.insert(
+            "cf-connecting-ip",
+            HeaderValue::from_static("not-an-ip"),
+        );
+        assert_eq!(client_ip(&headers), "unknown");
+    }
 
     #[test]
     fn cookie_security_attributes_preserve_secure_defaults() {
