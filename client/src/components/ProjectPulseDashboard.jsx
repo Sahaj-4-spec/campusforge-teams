@@ -92,6 +92,12 @@ export default function ProjectPulseDashboard({ onClose, boards = [], onOpenTask
   const closeOnBackdrop = (event) => {
     if (event.target === event.currentTarget) onClose();
   };
+  const hasSampledTasks = Boolean(data && data.open_tasks + data.completed_tasks > 0);
+  const healthPresentation = data?.health_label === "no_data"
+    ? "no-data"
+    : data?.health_score == null
+      ? "partial"
+      : scoreTone(data.health_score);
 
   return (
     <div className="pulse-backdrop" onMouseDown={closeOnBackdrop}>
@@ -139,23 +145,33 @@ export default function ProjectPulseDashboard({ onClose, boards = [], onOpenTask
           ) : data ? (
             <>
               <section className="pulse-overview">
-                <div className={"pulse-score pulse-score-" + (data.health_score == null ? "partial" : scoreTone(data.health_score))}>
-                  <div className="pulse-score-ring"><strong>{data.health_score ?? "—"}</strong><span>{data.health_score == null ? "partial" : "/100"}</span></div>
-                  <div><span className="pulse-section-kicker">PROJECT HEALTH</span><h3>{humanize(data.health_label)}</h3><p>{data.open_tasks} open tasks sampled · {data.completed_tasks} completed in sample · {data.total_tasks == null ? "workspace total unavailable at board cap" : data.total_tasks + " total tasks"}</p></div>
+                <div className={"pulse-score pulse-score-" + healthPresentation}>
+                  <div className="pulse-score-ring"><strong>{data.health_score ?? "—"}</strong><span>{data.health_label === "no_data" ? "no tasks" : data.health_score == null ? "partial" : "/100"}</span></div>
+                  <div>
+                    <span className="pulse-section-kicker">PROJECT HEALTH</span>
+                    <h3>{data.health_label === "no_data" ? "No tasks yet" : humanize(data.health_label)}</h3>
+                    <p>{data.health_label === "no_data"
+                      ? "Add tasks to calculate project health, delivery risks and workload."
+                      : `${data.open_tasks} open tasks sampled · ${data.completed_tasks} completed in sample · ${data.total_tasks == null ? "workspace total unavailable at board cap" : data.total_tasks + " total tasks"}`}</p>
+                  </div>
                 </div>
                 <div className="pulse-overview-note">
                   <Gauge size={17} />
-                  <span>{data.sample_capped ? "Some workspace data is sampled. Board health is shown as Partial whenever that board's full task set was not analysed. Narrow to one project for the most complete view." : "The score is a transparent heuristic based on overdue work, blockers, priority ownership, stale tasks, deadlines and missing estimates."}</span>
+                  <span>{data.health_label === "no_data"
+                    ? "There are no tasks in this scope yet, so there is no evidence to score. Add tasks to see health signals and recommendations."
+                    : data.sample_capped
+                      ? "Some workspace data is sampled. Board health is shown as Partial whenever that board's full task set was not analysed. Narrow to one project for the most complete view."
+                      : "The score is a transparent heuristic based on overdue work, blockers, priority ownership, stale tasks, deadlines and missing estimates."}</span>
                 </div>
               </section>
 
               <section className="pulse-metrics-grid" aria-label="Project health signals">
-                <MetricCard icon={CalendarClock} label="Overdue" value={data.overdue_tasks} detail="Past due date" tone={data.overdue_tasks ? "danger" : "good"} />
-                <MetricCard icon={ShieldAlert} label="Blocked" value={data.blocked_tasks} detail="Blocked or on hold" tone={data.blocked_tasks ? "danger" : "good"} />
-                <MetricCard icon={Clock3} label="Due soon" value={data.due_soon_tasks} detail="Next three days" tone={data.due_soon_tasks ? "warning" : "neutral"} />
-                <MetricCard icon={Users} label="Unassigned priority" value={data.unassigned_urgent_tasks} detail="High / urgent without owner" tone={data.unassigned_urgent_tasks ? "warning" : "good"} />
-                <MetricCard icon={Activity} label="Stale" value={data.stale_tasks} detail="No update in seven days" tone={data.stale_tasks ? "warning" : "good"} />
-                <MetricCard icon={CheckCircle2} label="No estimate" value={data.unestimated_tasks} detail="Effort not estimated" tone={data.unestimated_tasks ? "warning" : "good"} />
+                <MetricCard icon={CalendarClock} label="Overdue" value={data.overdue_tasks} detail="Past due date" tone={!hasSampledTasks ? "neutral" : data.overdue_tasks ? "danger" : "good"} />
+                <MetricCard icon={ShieldAlert} label="Blocked" value={data.blocked_tasks} detail="Blocked or on hold" tone={!hasSampledTasks ? "neutral" : data.blocked_tasks ? "danger" : "good"} />
+                <MetricCard icon={Clock3} label="Due soon" value={data.due_soon_tasks} detail="Next three days" tone={!hasSampledTasks ? "neutral" : data.due_soon_tasks ? "warning" : "neutral"} />
+                <MetricCard icon={Users} label="Unassigned priority" value={data.unassigned_urgent_tasks} detail="High / urgent without owner" tone={!hasSampledTasks ? "neutral" : data.unassigned_urgent_tasks ? "warning" : "good"} />
+                <MetricCard icon={Activity} label="Stale" value={data.stale_tasks} detail="No update in seven days" tone={!hasSampledTasks ? "neutral" : data.stale_tasks ? "warning" : "good"} />
+                <MetricCard icon={CheckCircle2} label="No estimate" value={data.unestimated_tasks} detail="Effort not estimated" tone={!hasSampledTasks ? "neutral" : data.unestimated_tasks ? "warning" : "good"} />
               </section>
 
               <section className="pulse-section">
@@ -176,7 +192,9 @@ export default function ProjectPulseDashboard({ onClose, boards = [], onOpenTask
                       </article>
                     ))}
                   </div>
-                ) : <p className="pulse-empty">No high-priority risk signals were found in this scope.</p>}
+                ) : <p className="pulse-empty">{hasSampledTasks
+                  ? "No high-priority risk signals were found in this scope."
+                  : "Add tasks to this project to calculate delivery risks and next best actions."}</p>}
               </section>
 
               <section className="pulse-two-columns">
@@ -191,7 +209,11 @@ export default function ProjectPulseDashboard({ onClose, boards = [], onOpenTask
                         </div>
                       ))}
                     </div>
-                  ) : <p className="pulse-empty">No assigned open work in this scope.</p>}
+                  ) : <p className="pulse-empty">{!hasSampledTasks
+                    ? "Add tasks to calculate assignee workload and capacity."
+                    : data.open_tasks === 0
+                      ? "No open work remains in this scope."
+                      : "No assigned open work in this scope."}</p>}
                   <div className="pulse-unassigned"><span>Unassigned work</span><strong>{data.unassigned_tasks} tasks · {formatHours(data.unassigned_estimated_minutes)} estimated</strong></div>
                   <p className="pulse-footnote">Effort is split across multiple assignees; missing estimates are shown separately, not counted as zero work.</p>
                 </div>
@@ -202,9 +224,20 @@ export default function ProjectPulseDashboard({ onClose, boards = [], onOpenTask
                     <div className="pulse-board-list">
                       {data.board_health.map((board) => (
                         <div className="pulse-board-row" key={board.board_id}>
-                          <div className="pulse-board-row-top"><strong>{board.name}</strong><span className={"pulse-board-score " + (board.coverage_complete ? "pulse-score-text-" + scoreTone(board.health_score) : "pulse-partial")}>{board.health_score ?? "Partial"}</span></div>
+                          <div className="pulse-board-row-top">
+                            <strong>{board.name}</strong>
+                            <span className={"pulse-board-score " + (
+                              board.health_label === "no_data"
+                                ? "pulse-score-text-no-data"
+                                : board.coverage_complete
+                                  ? "pulse-score-text-" + scoreTone(board.health_score)
+                                  : "pulse-partial"
+                            )}>{board.health_label === "no_data" ? "No tasks" : board.health_score ?? "Partial"}</span>
+                          </div>
                           <div className="pulse-board-track"><i className={!board.coverage_complete ? "pulse-board-track-partial" : ""} style={{ width: (board.health_score ?? 0) + "%" }} /></div>
-                          <small>{humanize(board.health_label)} · {board.sampled_tasks}/{board.total_tasks} sampled · {board.overdue_tasks} overdue · {board.blocked_tasks} blocked · {board.completed_tasks} completed in sample</small>
+                          <small>{board.health_label === "no_data"
+                            ? "No tasks in this project yet"
+                            : `${humanize(board.health_label)} · ${board.sampled_tasks}/${board.total_tasks} sampled · ${board.overdue_tasks} overdue · ${board.blocked_tasks} blocked · ${board.completed_tasks} completed in sample`}</small>
                         </div>
                       ))}
                     </div>
