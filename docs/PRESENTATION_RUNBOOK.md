@@ -1,14 +1,14 @@
 # CampusForge Teams — Presentation and Demo Runbook
 
 **Prepared:** 1 December 2026  
-**Reviewed presentation code:** PR #83 branch `feat/presentation-ready-demo-2026-12-01`. **Deployed public baseline until PR #83 is live:** `e6f9c630583861a9af069daa0248c2a3623dc10e`.  
+**Deployed presentation code:** main commit `e5a8289d847985ea965f718990832feb23de0468` (PR #83). **Render deployment:** `dep-dc6sp0k0916s73fp4pg0`, status `live`.  
 **Public preview:** https://campusforge-preview.onrender.com/
 
 ## 1. Start the demo
 
 1. Open the public preview URL in a desktop browser.
-2. On the sign-in screen, choose the demo entry. On the current deployed baseline it is labelled **Explore the live demo** (v1); after PR #83's frontend deployment it becomes **Explore the interactive demo** (v2). No account or provider credentials are required for either browser-local path.
-3. The app opens the synthetic **CampusForge Teams** board. The top banner says the content is sample data and changes stay in this browser.
+2. On the sign-in screen, click **Explore the interactive demo**. No account or provider credentials are required for this browser-local path.
+3. The app opens the synthetic **CampusForge Teams** board. The banner identifies the content as sample data and says changes stay in this browser.
 4. Use the theme button in the top bar to switch between light and dark mode.
 
 The demo uses synthetic people, tasks, rolling dates, comments and activity. Starting the demo does not create an account or post sample records to the API/PostgreSQL; the sign-in screen may still check whether OAuth providers are configured. Board, task, checklist, comment, activity and project interactions in demo mode are saved only in the current browser's local storage. Demo navigation hides the authenticated-only pages and controls. This mode is intended for a presentation, not for collaborating with real users.
@@ -38,7 +38,7 @@ The presentation demo is a local sample experience. Do not use it as proof of se
 
 ## 4. Current release boundary
 
-The public Render URL is the **preview**, not the production website. The current main branch frontend was deployed successfully on Render at commit `e6f9c630583861a9af069daa0248c2a3623dc10e`. The integrated preview configuration points its API client at `https://campusforge-api-test.onrender.com`; confirm the API service health and configured credentials in Render before live account testing.
+The public Render URL is the **preview**, not the production website. The v2 presentation frontend was deployed successfully on Render at commit `e5a8289d847985ea965f718990832feb23de0468` (deployment `dep-dc6sp0k0916s73fp4pg0`). The integrated preview configuration points its API client at `https://campusforge-api-test.onrender.com`. The API service has successful deployment/startup logs showing Neon and private object-storage checks, but a public `/api/health` HTTP response and signed-in end-to-end flow were not independently verified; use the browser-local demo for the presentation unless those are separately tested.
 
 Production is not accepted yet. The separate production Blueprint requires reviewed Render billing for the standard Rust API and private ClamAV service. It also requires production-specific Neon database/storage credentials, a unique JWT signing secret, exact HTTPS origins, OAuth client secrets, a verified Resend sender, production migration 0018, backups/restore evidence, and two-account/browser/mobile/accessibility checks.
 
@@ -47,7 +47,7 @@ Track B live AI must stay disabled until provider selection, privacy/retention/l
 ## 5. Before presenting
 
 - Use a desktop browser and test the public preview URL before the session.
-- Choose the demo entry and verify the deployed version's board content. After PR #83 deploys, confirm the **Explore the interactive demo** label, v2 storage key, two boards and rolling due dates.
+- Confirm the **Explore the interactive demo** label, v2 storage key, two boards and rolling due dates are present before your session.
 - Use Dashboard, Projects, Timeline and the sample project boards. Help and authenticated/API-backed pages are hidden in demo mode; the dashboard task preview is local-only.
 - Move a demo task, open a task detail, update a checklist/comment, and change the theme once.
 - Do not enter real user data or credentials in the browser-local demo.
