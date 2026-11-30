@@ -36,6 +36,7 @@ import {
   Zap
 } from "lucide-react";
 import AuthScreen from "./components/AuthScreen.jsx";
+import ThemeToggle from "./components/ThemeToggle.jsx";
 import AiAssistantPanel from "./components/AiAssistantPanel.jsx";
 import ProjectPulseDashboard from "./components/ProjectPulseDashboard.jsx";
 import {
@@ -1593,12 +1594,14 @@ export default function App() {
 
   // Keep the workspace shell in view during account bootstrap instead of
   // replacing the entire app with a blocking centered loading page.
-  if (loading && !data) return <WorkspaceLoadingSkeleton />;
+  if (loading && !data) return <><WorkspaceLoadingSkeleton /><ThemeToggle floating /></>;
 
   if (!isAuthenticated) return <AuthScreen onAuthenticated={handleAuthenticated} onTryDemo={startDemo} />;
 
   if (loadError || !data) {
     return (
+      <>
+      <ThemeToggle floating />
       <main className="auth-screen">
         <section className="auth-card">
           <p className="eyebrow">WORKSPACE CONNECTION</p>
@@ -1613,6 +1616,7 @@ export default function App() {
           </div>
         </section>
       </main>
+      </>
     );
   }
 
@@ -1664,6 +1668,7 @@ export default function App() {
               <span>Search tasks, projects, and actions</span>
               <kbd>⌘ K</kbd>
             </button>
+            <ThemeToggle />
             {projectPulseEnabled && (
             <button className="ai-assistant-trigger pulse-trigger" type="button" onClick={() => setProjectPulseOpen(true)} aria-haspopup="dialog" aria-expanded={projectPulseOpen} disabled={demoMode} title={demoMode ? "Project Pulse is available for connected workspaces" : "Open Project Pulse"}>
               <Activity size={15} /><span>Project Pulse</span>
