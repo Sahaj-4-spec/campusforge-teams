@@ -25,6 +25,13 @@ services:
         value: "false"
       - key: CAMPUSFORGE_AI_ENABLED
         value: "false"
+      # Deterministic, provider-free assistant testing is allowed only in preview.
+      - key: CAMPUSFORGE_AI_PREVIEW_MODE
+        value: "true"
+      - key: CAMPUSFORGE_AI_DAILY_REQUEST_LIMIT_USER
+        value: "5"
+      - key: CAMPUSFORGE_AI_DAILY_REQUEST_LIMIT_WORKSPACE
+        value: "25"
       - key: CAMPUSFORGE_PROJECT_PULSE_ENABLED
         value: "true"
       - key: GOOGLE_CLIENT_ID
