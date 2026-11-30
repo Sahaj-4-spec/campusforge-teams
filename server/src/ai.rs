@@ -1022,7 +1022,7 @@ fn preview_task_is_complete(task: &Value) -> bool {
         .any(|state| list.contains(state))
 }
 
-fn preview_task_due_state(task: &Value, now: DateTime<Utc>) -> &'static str {
+fn preview_task_due_state(task: &Value, now: &DateTime<Utc>) -> &'static str {
     let Some(raw_due) = task.get("due_at").and_then(Value::as_str) else {
         return "unscheduled";
     };
@@ -1030,9 +1030,9 @@ fn preview_task_due_state(task: &Value, now: DateTime<Utc>) -> &'static str {
         return "unknown";
     };
     let due_at = parsed.with_timezone(&Utc);
-    if due_at < now {
+    if due_at < now.clone() {
         "overdue"
-    } else if due_at <= now + chrono::Duration::days(3) {
+    } else if due_at <= now.clone() + chrono::Duration::days(3) {
         "due soon"
     } else {
         "scheduled"
@@ -1060,10 +1060,10 @@ fn deterministic_preview_answer(
         .filter(|task| !preview_task_is_complete(task))
         .collect();
     let overdue_count = open_tasks.iter()
-        .filter(|task| preview_task_due_state(task, now) == "overdue")
+        .filter(|task| preview_task_due_state(task, &now) == "overdue")
         .count();
     let due_soon_count = open_tasks.iter()
-        .filter(|task| preview_task_due_state(task, now) == "due soon")
+        .filter(|task| preview_task_due_state(task, &now) == "due soon")
         .count();
     let high_priority_count = open_tasks.iter().filter(|task| {
         matches!(record_text(task, "priority").to_ascii_lowercase().as_str(), "high" | "urgent")
@@ -1087,7 +1087,7 @@ fn deterministic_preview_answer(
                         reference,
                         truncate_chars(record_text(task, "title"), 140),
                         record_text(task, "priority"),
-                        preview_task_due_state(task, now),
+                        preview_task_due_state(task, &now),
                         truncate_chars(record_text(task, "list"), 60),
                     ));
                 }
@@ -1112,7 +1112,7 @@ fn deterministic_preview_answer(
                 });
             }
             for task in open_tasks.iter().filter(|task| {
-                preview_task_due_state(task, now) == "overdue"
+                preview_task_due_state(task, &now) == "overdue"
                     || matches!(record_text(task, "priority").to_ascii_lowercase().as_str(), "high" | "urgent")
             }).take(8) {
                 let reference = record_text(task, "reference");
@@ -1121,14 +1121,14 @@ fn deterministic_preview_answer(
                     reference,
                     truncate_chars(record_text(task, "title"), 140),
                     record_text(task, "priority"),
-                    preview_task_due_state(task, now),
+                    preview_task_due_state(task, &now),
                 ));
             }
             lines.join("\n")
         }
         AssistantMode::TaskBreakdown => {
             let mut candidates: Vec<&Value> = open_tasks.iter().copied().filter(|task| {
-                preview_task_due_state(task, now) == "overdue"
+                preview_task_due_state(task, &now) == "overdue"
                     || matches!(record_text(task, "priority").to_ascii_lowercase().as_str(), "high" | "urgent")
             }).collect();
             if candidates.is_empty() {
@@ -1142,7 +1142,7 @@ fn deterministic_preview_answer(
                     continue;
                 }
                 let title = truncate_chars(record_text(task, "title"), 120);
-                let due_state = preview_task_due_state(task, now);
+                let due_state = preview_task_due_state(task, &now);
                 let priority = if due_state == "overdue"
                     || matches!(record_text(task, "priority").to_ascii_lowercase().as_str(), "high" | "urgent")
                 { "high" } else { "medium" };
@@ -1180,7 +1180,7 @@ fn deterministic_preview_answer(
             ];
             let mut found = 0usize;
             for task in &open_tasks {
-                let due_state = preview_task_due_state(task, now);
+                let due_state = preview_task_due_state(task, &now);
                 let priority = record_text(task, "priority").to_ascii_lowercase();
                 if due_state == "overdue" || matches!(priority.as_str(), "high" | "urgent") {
                     lines.push(format!(
