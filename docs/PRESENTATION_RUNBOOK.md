@@ -48,7 +48,7 @@ Track B live AI must stay disabled until provider selection, privacy/retention/l
 
 - Use a desktop browser and test the public preview URL before the session.
 - Click **Explore the interactive demo** and verify both boards render.
-- Use only Dashboard, Projects, My Tasks, Timeline, Help and the sample project boards while in demo mode; authenticated-only pages are intentionally hidden.
+- Use only Dashboard, Projects, Timeline, Help and the sample project boards while in demo mode; authenticated-only pages, including My Tasks, are intentionally hidden.
 - Move a demo task, open a task detail, update a checklist/comment, and change the theme once.
 - Do not enter real user data or credentials in the browser-local demo.
 - Keep this runbook open as the production-readiness disclosure.
