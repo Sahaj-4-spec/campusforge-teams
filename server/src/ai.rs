@@ -1069,12 +1069,6 @@ fn deterministic_preview_answer(
         matches!(record_text(task, "priority").to_ascii_lowercase().as_str(), "high" | "urgent")
     }).count();
 
-    let source_refs = |references: &[String]| -> Vec<String> {
-        references.iter().filter(|reference| {
-            sources.iter().any(|source| source.reference == **reference)
-        }).cloned().collect()
-    };
-
     let answer = match mode {
         AssistantMode::Ask => {
             let mut lines = vec![
@@ -1098,10 +1092,6 @@ fn deterministic_preview_answer(
                     ));
                 }
             }
-            let referenced = sources.iter().map(|source| source.reference.clone())
-                .filter(|reference| lines.iter().any(|line| line.contains(&format!("[{reference}]"))))
-                .collect::<Vec<_>>();
-            let _ = source_refs(&referenced);
             lines.join("\n")
         }
         AssistantMode::Summary => {
@@ -1112,7 +1102,6 @@ fn deterministic_preview_answer(
                 format!("Delivery signals: {} overdue; {} due within three days; {} high/urgent open.", overdue_count, due_soon_count, high_priority_count),
             ];
             for board in boards.iter().take(12) {
-                let board_id = record_text(board, "id");
                 let name = record_text(board, "name");
                 let board_tasks = tasks.iter().filter(|task| record_text(task, "board") == name).count();
                 let reference = record_text(board, "reference");
@@ -1121,7 +1110,6 @@ fn deterministic_preview_answer(
                 } else {
                     format!("- [{}] {name}: {board_tasks} task record(s) in the sample.", reference)
                 });
-                let _ = board_id;
             }
             for task in open_tasks.iter().filter(|task| {
                 preview_task_due_state(task, now) == "overdue"
