@@ -1,13 +1,13 @@
 # CampusForge Teams — Presentation and Demo Runbook
 
 **Prepared:** 1 December 2026  
-**Code baseline:** `main` commit `e6f9c630583861a9af069daa0248c2a3623dc10e`  
+**Reviewed presentation code:** PR #83 branch `feat/presentation-ready-demo-2026-12-01`. **Deployed public baseline until PR #83 is live:** `e6f9c630583861a9af069daa0248c2a3623dc10e`.  
 **Public preview:** https://campusforge-preview.onrender.com/
 
 ## 1. Start the demo
 
 1. Open the public preview URL in a desktop browser.
-2. On the sign-in screen, click **Explore the interactive demo**. No account or provider credentials are required for this path.
+2. On the sign-in screen, choose the demo entry. On the current deployed baseline it is labelled **Explore the live demo** (v1); after PR #83's frontend deployment it becomes **Explore the interactive demo** (v2). No account or provider credentials are required for either browser-local path.
 3. The app opens the synthetic **CampusForge Teams** board. The top banner says the content is sample data and changes stay in this browser.
 4. Use the theme button in the top bar to switch between light and dark mode.
 
@@ -47,8 +47,8 @@ Track B live AI must stay disabled until provider selection, privacy/retention/l
 ## 5. Before presenting
 
 - Use a desktop browser and test the public preview URL before the session.
-- Click **Explore the interactive demo** and verify both boards render.
-- Use Dashboard, Projects, Timeline, Help and the sample project boards. The dashboard's task preview is local-only; My Tasks and its API-backed full list are intentionally unavailable in demo mode.
+- Choose the demo entry and verify the deployed version's board content. After PR #83 deploys, confirm the **Explore the interactive demo** label, v2 storage key, two boards and rolling due dates.
+- Use Dashboard, Projects, Timeline and the sample project boards. Help and authenticated/API-backed pages are hidden in demo mode; the dashboard task preview is local-only.
 - Move a demo task, open a task detail, update a checklist/comment, and change the theme once.
 - Do not enter real user data or credentials in the browser-local demo.
 - Keep this runbook open as the production-readiness disclosure.
