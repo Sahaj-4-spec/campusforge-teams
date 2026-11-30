@@ -211,7 +211,7 @@ Track B is not ready for production until all applicable checks pass:
 
 ## 8. Current execution status
 
-**Implemented in main:** seven assistant modes; authorized, bounded board/task, meeting-note, shared-channel and clean text-file context; provider URL/DNS protections; pattern-based sensitive-data redaction; explicit data-sharing consent; validated task-plan previews with human-approved proposal creation; Project Pulse analytics; provider rate limits; and responsive accessible dialogs. PR #49 is merged and includes SHA-256 proposal rate-limit keys, shared workspace proposal throttling, configurable daily AI request ceilings, PostgreSQL-backed role/assignee/fingerprint regression tests, and environment documentation. The B5 offline evaluation suite adds deterministic regression checks for adversarial project text, malformed provider payloads, private-key redaction and task-plan bounds. CI, Rust compilation/unit tests, dependency audit and CodeQL passed for PR #49; the new evaluation tests must pass in the current PR before merge. AI remains disabled by default pending external provider, privacy, and cost approval.
+**Implemented in main:** seven assistant modes; authorized, bounded board/task, meeting-note, shared-channel and clean text-file context; provider URL/DNS protections; pattern-based sensitive-data redaction; explicit data-sharing consent; validated task-plan previews with human-approved proposal creation; Project Pulse analytics; provider rate limits; and responsive accessible dialogs. PR #49 is merged and includes SHA-256 proposal rate-limit keys, shared workspace proposal throttling, configurable daily AI request ceilings, PostgreSQL-backed role/assignee/fingerprint regression tests, and environment documentation. The B5 offline evaluation suite adds deterministic regression checks for adversarial project text, malformed provider payloads, private-key redaction and task-plan bounds. PR #58 merged the B5 offline-evaluation suite into main. The PR's CampusForge CI and Security workflows passed, including frontend build, Rust compile/unit tests, dependency audit, and CodeQL. The final submission package was merged through PR #68; its post-merge CI and Security workflows also passed on main commit `75e66f58736ea1faaf76908a8fe3b3d60d204ccd` (86 Rust tests passed, zero failures). AI remains disabled by default pending external provider, privacy, and cost approval.
 
 **Still gated before a production release:**
 - External AI provider selection, data-processing/retention terms, training-use confirmation, DPA/legal review, encrypted provider key, cost ceilings and live-provider verification. The feature stays disabled by default until an operator provisions these items.
@@ -243,3 +243,19 @@ Endpoints:
 - `GET /api/ai/proposals/audit`
 
 The migration is additive and recorded as applied by the SQLx migration journal. Migration 0014 adds AI proposals; migration 0015 adds revocable auth sessions; migration 0016 scopes notifications by board; migration 0017 preserves proposal history. Keep all applied migration versions unchanged. Production use still requires provider/legal/privacy gates, a dedicated production API using the verified DML-only `campusforge_app_runtime` role, private S3 storage, a private reachable ClamAV scanner, backup/restore proof, provider credentials, and multi-account browser acceptance checks.
+
+
+## 10. Final B5 verification record (30 November 2026)
+
+**B5 deterministic acceptance status: complete and merged into `main`.** The B5 offline-evaluation implementation and final submission documentation have passed repository CI and Security checks. This is deterministic code/CI acceptance; it does not mean the optional live AI provider has been approved or enabled.
+
+- Final integrated `main` commit: `75e66f58736ea1faaf76908a8fe3b3d60d204ccd`.
+- [Post-merge CampusForge CI — run 46368137645](https://github.com/Sahaj-4-spec/campusforge-teams/actions/runs/46368137645): passed.
+- [Post-merge CampusForge Security — run 46368137618](https://github.com/Sahaj-4-spec/campusforge-teams/actions/runs/46368137618): passed.
+- Rust backend: 86 Rust unit tests passed, 0 failed (85 in the main unit-test target and 1 migration/binary test; no ignored tests).
+- Frontend production build and static-host, Save Locker encryption, optimistic Kanban task-move, and command-search tests: passed.
+- Dependency audit and CodeQL JavaScript analysis: completed successfully.
+
+**Dependency maintenance warnings:** `cargo audit` reported two unmaintained-crate warnings, not vulnerability findings: `chrono 0.4.45` (`RUSTSEC-2026-0543`) and `proc-macro-error2 2.0.1` (`RUSTSEC-2026-0173`). The advisory output stated that no fixed upgrade was available at the time of the audit. Keep both visible for dependency maintenance; the audit was successful but not warning-free.
+
+Live-model evaluation, real two-account browser acceptance, accessibility sign-off, provider privacy/data-processing approval, and a hard provider spend ceiling remain external release gates. The AI provider remains disabled by default.
