@@ -7,7 +7,7 @@ function getInitialTheme() {
   try {
     const saved = window.localStorage.getItem(STORAGE_KEY);
     if (saved === "light" || saved === "dark") return saved;
-    return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    return window.matchMedia?.("(prefers-color-scheme: dark)")?.matches === true ? "dark" : "light";
   } catch {
     return "light";
   }
