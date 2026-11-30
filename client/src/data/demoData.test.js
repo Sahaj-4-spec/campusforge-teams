@@ -3,11 +3,14 @@ import test from "node:test";
 
 import { createDemoData, STORAGE_KEY } from "./demoData.js";
 
-function dateInDays(days) {
+function expectedLocalDate(days) {
   const value = new Date();
   value.setHours(12, 0, 0, 0);
   value.setDate(value.getDate() + days);
-  return value.toISOString().slice(0, 10);
+  const year = value.getFullYear();
+  const month = String(value.getMonth() + 1).padStart(2, "0");
+  const day = String(value.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
 }
 
 test("presentation demo is versioned and browser-local sample content", () => {
@@ -55,7 +58,7 @@ test("demo tasks reference valid boards and lists and include rolling deadlines"
   }
 
   assert.ok(
-    data.tasks.some((task) => task.due_date === dateInDays(1)),
+    data.tasks.some((task) => task.due_date === expectedLocalDate(1)),
     "the dashboard demo must show at least one task due tomorrow"
   );
 });
