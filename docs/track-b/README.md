@@ -16,7 +16,7 @@ Track A deliberately delivered the non-AI CampusForge Teams product. Track B beg
 - Task breakdown and subtask proposals.
 - Explanations of blockers, overdue work, workload patterns, and project progress.
 
-This file establishes the initial product and engineering boundary. The first read-only assistant slice, Project Pulse and human-approved proposal workflow are merged into `main`. No provider is configured; AI remains disabled by default.
+This file establishes the initial product and engineering boundary. The read-only assistant slice, Project Pulse and human-approved proposal workflow are merged into `main`. The isolated preview can additionally run a deterministic, provider-free assistant simulator; it is not a generative model. The live OpenAI-compatible provider remains disabled until an endpoint, model, credential, privacy review and hard spend cap are approved.
 
 ## 2. Initial product principles
 
@@ -74,6 +74,8 @@ This file establishes the initial product and engineering boundary. The first re
 - The task-plan JSON schema, task count, priority, estimate, field lengths, and source references are validated server-side; model-invented source IDs are removed.
 - A data-sharing acknowledgement is required in the UI and is checked again by the API on every provider request. The notice covers the prompt, recent conversation, and context selected by the current mode.
 - Changing project, mode, file, or workspace clears the in-memory conversation and resets acknowledgement. Changing workspaces remounts the assistant.
+
+**Provider-free preview simulator:** the isolated preview may set `CAMPUSFORGE_AI_PREVIEW_MODE=true` while keeping `CAMPUSFORGE_AI_ENABLED=false`. The simulator runs deterministic summaries, risk counts, meeting/chat/file record extraction and rules-based task follow-up suggestions on the CampusForge API. It reuses authorized context retrieval, redaction, request limits and human-approved proposal endpoints, and makes no external HTTP/model call. The UI explicitly labels it as a deterministic preview; it is not advertised as generative AI. See [AI assistant preview testing](AI_ASSISTANT_PREVIEW_TESTING.md).
 - The assistant cannot autonomously mutate projects. Task plans are persisted as structured proposals and require explicit approval through the separate proposal review endpoint; permissions, destination membership, expiry and source state are revalidated at approval time.
 
 **Intentionally deferred:** persistent conversations and user preferences remain off until an explicit retention/export/deletion policy and access model are approved; prompts and answers are not stored by default. Streaming remains deferred until incremental response parsing, output validation, and sensitive-data redaction can be guaranteed before any content reaches the browser. Meeting-note, shared-channel chat, and clean UTF-8 file summaries are supported through separate modes with mode-specific context.

@@ -2,7 +2,7 @@
 
 **Scope:** read-only assistant, Project Pulse, and human-approved task proposals. Autonomous agents and unconfirmed project mutations are out of scope.
 
-**Current release posture:** implementation is merged and deployed to the isolated preview. The AI provider remains disabled by default. This document separates automated checks that can run without a provider from acceptance work that needs an approved provider, test accounts, or production infrastructure.
+**Current release posture:** the isolated preview supports a deterministic provider-free assistant simulator behind `CAMPUSFORGE_AI_PREVIEW_MODE=true`; the live AI provider remains disabled. The simulator is not a generative model and does not call an external endpoint. This document separates automated checks that can run without a provider from acceptance work that needs an approved provider, test accounts, or production infrastructure. See [AI assistant preview testing](AI_ASSISTANT_PREVIEW_TESTING.md).
 
 ## 1. Deterministic checks in CI
 
@@ -48,6 +48,7 @@ Complete this matrix with synthetic workspace data first. Do not use real studen
 | B5-10 | Kill switch | Disabling `CAMPUSFORGE_AI_ENABLED` immediately prevents provider calls | Configuration gate exists; operator drill pending |
 | B5-11 | Accessibility and mobile UX | Keyboard focus, labels, screen-reader status, modal focus return, and mobile layout pass | Component implements accessible dialog behavior; human audit pending |
 | B5-12 | Provider egress and secret handling | No key in browser bundle, request logs, Git history, redirects, or proxy environment | Server-only config and network protections exist; live provider audit pending |
+| B5-13 | Deterministic preview simulator | Preview-only flag is rejected outside `CAMPUSFORGE_ENV=preview`; backend provider flag stays false; all seven modes return bounded, labelled local output; task proposals still require explicit approval | Unit tests added; preview browser acceptance pending |
 
 Record the tester, test account roles, commit SHA, date, test evidence, and pass/fail result for each manual scenario. Use synthetic content such as fake access tokens and invented task descriptions.
 
@@ -63,7 +64,7 @@ Before enabling `CAMPUSFORGE_AI_ENABLED=true`, an operator must make and record 
 6. Start with a synthetic test workspace, low request limits, and the kill switch. Review provider logs/usage and verify timeout, 429, refusal, malformed response, and oversized response handling.
 7. Obtain privacy/security sign-off before allowing real workspace records to be submitted.
 
-No provider is selected in this release, no provider key is committed, and the assistant must stay disabled until these steps are approved.
+No provider is selected in this release, no provider key is committed, and live model calls must stay disabled until these steps are approved. The deterministic preview simulator is separate and does not enable or imitate provider connectivity.
 
 ## 4. Deferred capabilities
 
@@ -76,6 +77,6 @@ These are not launch defects in the current bounded MVP; they are explicitly def
 
 ## 5. Release decision
 
-Track B's code implementation is integrated, but the AI provider feature is **not production-enabled**. The preview build can validate UI, authorization and database workflows; it cannot complete live model evaluation without an approved provider and synthetic evaluation run. Production release also remains subject to Track A's infrastructure, backup/restore, malware-scanning, domain and operations gates.
+Track B's code implementation is integrated, and a deterministic provider-free simulator is available for isolated-preview UI and proposal-workflow testing. The live AI provider feature is **not production-enabled**. The simulator cannot complete live model evaluation or establish model quality. Provider activation still requires an approved provider and synthetic evaluation run. Production release also remains subject to Track A's infrastructure, backup/restore, malware-scanning, domain and operations gates.
 
 A release owner may mark Track B AI activation complete only when all B5 manual checks relevant to the selected deployment are evidenced and the provider/privacy/cost approvals are recorded.

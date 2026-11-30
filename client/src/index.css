@@ -4365,3 +4365,26 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   .workspace-bootstrap-shimmer,
   .workspace-inline-progress::after { animation: none; }
 }
+
+
+.ai-preview-mode-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 14px 22px 0;
+  padding: 11px 13px;
+  border: 1px solid #dcd8ff;
+  border-radius: 12px;
+  color: #514d78;
+  background: #f7f6ff;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.ai-preview-mode-note svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+  color: #7668c8;
+}
+.ai-preview-mode-note strong {
+  color: #3f3a68;
+}

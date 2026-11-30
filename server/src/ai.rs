@@ -36,6 +36,8 @@ fn no_store_headers() -> HeaderMap {
 #[derive(Debug, Serialize)]
 struct AssistantStatus {
     enabled: bool,
+    preview_mode: bool,
+    provider_configured: bool,
     modes: [&'static str; 7],
     message: &'static str,
 }
@@ -236,6 +238,7 @@ struct AssistantResponse {
     generated_at: DateTime<Utc>,
     sources: Vec<AssistantSource>,
     usage: UsageSummary,
+    preview_mode: bool,
     actions_applied: bool,
 }
 
@@ -361,6 +364,20 @@ fn completion_url(base_url: &str, allow_loopback: bool) -> Option<Url> {
     Some(url)
 }
 
+fn preview_mode_is_permitted(environment: Option<&str>, preview_flag: bool, provider_flag: bool) -> bool {
+    environment.is_some_and(|value| value.eq_ignore_ascii_case("preview"))
+        && preview_flag
+        && !provider_flag
+}
+
+fn preview_mode_enabled() -> bool {
+    preview_mode_is_permitted(
+        env::var("CAMPUSFORGE_ENV").ok().as_deref(),
+        env_enabled("CAMPUSFORGE_AI_PREVIEW_MODE"),
+        env_enabled("CAMPUSFORGE_AI_ENABLED"),
+    )
+}
+
 fn provider_config() -> Option<ProviderConfig> {
     if !env_enabled("CAMPUSFORGE_AI_ENABLED") {
         return None;
@@ -400,12 +417,18 @@ fn provider_config() -> Option<ProviderConfig> {
 async fn status(
     WorkspaceUser(_user_id, _workspace_id): WorkspaceUser,
 ) -> Json<AssistantStatus> {
-    let enabled = provider_config().is_some();
+    let provider_configured = provider_config().is_some();
+    let preview_mode = preview_mode_enabled();
+    let enabled = provider_configured || preview_mode;
     Json(AssistantStatus {
         enabled,
+        preview_mode,
+        provider_configured,
         modes: ["ask", "summary", "task_breakdown", "risk_review", "meeting_summary", "chat_summary", "file_summary"],
-        message: if enabled {
+        message: if provider_configured {
             "AI assistance is enabled for this environment."
+        } else if preview_mode {
+            "The deterministic local preview assistant is enabled. No external AI provider is called."
         } else {
             "AI assistance is disabled until the server feature flag and provider settings are configured."
         },
@@ -435,7 +458,7 @@ fn configured_ai_rate_limit(name: &str, default_limit: i32, max_limit: i32) -> i
 
 fn validate_request(request: &AssistantRequest) -> Result<(), (StatusCode, Json<ApiError>)> {
     if !request.acknowledged_data_sharing {
-        return Err(fail(StatusCode::BAD_REQUEST, "Acknowledge the data-sharing notice before sending prompts or workspace context to the AI provider"));
+        return Err(fail(StatusCode::BAD_REQUEST, "Acknowledge the data-processing notice before sending prompts or authorized workspace context to the assistant"));
     }
     if matches!(request.mode, AssistantMode::FileSummary) != request.file_id.is_some() {
         return Err(fail(StatusCode::BAD_REQUEST, "Select exactly one file for file-summary mode; file IDs are not accepted in other modes"));
@@ -984,6 +1007,273 @@ fn extract_provider_answer(payload: &Value) -> Option<&str> {
         .filter(|answer| !answer.is_empty())
 }
 
+fn context_records<'a>(context: &'a Value, key: &str) -> &'a [Value] {
+    context.get(key).and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[])
+}
+
+fn record_text<'a>(record: &'a Value, key: &str) -> &'a str {
+    record.get(key).and_then(Value::as_str).unwrap_or("")
+}
+
+fn preview_task_is_complete(task: &Value) -> bool {
+    let list = record_text(task, "list").to_ascii_lowercase();
+    ["done", "complete", "completed", "closed"]
+        .iter()
+        .any(|state| list.contains(state))
+}
+
+fn preview_task_due_state(task: &Value, now: &DateTime<Utc>) -> &'static str {
+    let Some(raw_due) = task.get("due_at").and_then(Value::as_str) else {
+        return "unscheduled";
+    };
+    let Ok(parsed) = DateTime::parse_from_rfc3339(raw_due) else {
+        return "unknown";
+    };
+    let due_at = parsed.with_timezone(&Utc);
+    if due_at < now.clone() {
+        "overdue"
+    } else if due_at <= now.clone() + chrono::Duration::days(3) {
+        "due soon"
+    } else {
+        "scheduled"
+    }
+}
+
+/// A deterministic, provider-free preview implementation. It deliberately
+/// reports facts and extracts records rather than pretending to generate
+/// natural-language model output. All data has already passed the same
+/// workspace authorization and redaction path used by the live provider.
+fn deterministic_preview_answer(
+    mode: AssistantMode,
+    prompt: &str,
+    context: &Value,
+    sources: &[AssistantSource],
+) -> Option<(String, Option<Vec<String>>)> {
+    let boards = context_records(context, "boards");
+    let tasks = context_records(context, "tasks");
+    let meetings = context_records(context, "meeting_notes");
+    let messages = context_records(context, "shared_messages");
+    let files = context_records(context, "files");
+    let now = Utc::now();
+    let completed_count = tasks.iter().filter(|task| preview_task_is_complete(task)).count();
+    let open_tasks: Vec<&Value> = tasks.iter()
+        .filter(|task| !preview_task_is_complete(task))
+        .collect();
+    let overdue_count = open_tasks.iter()
+        .filter(|task| preview_task_due_state(task, &now) == "overdue")
+        .count();
+    let due_soon_count = open_tasks.iter()
+        .filter(|task| preview_task_due_state(task, &now) == "due soon")
+        .count();
+    let high_priority_count = open_tasks.iter().filter(|task| {
+        matches!(record_text(task, "priority").to_ascii_lowercase().as_str(), "high" | "urgent")
+    }).count();
+
+    let answer = match mode {
+        AssistantMode::Ask => {
+            let mut lines = vec![
+                "LOCAL PREVIEW SIMULATION — deterministic rules, not a generative AI model. No external provider was called.".to_string(),
+                format!("Your prompt: {}", truncate_chars(prompt.trim(), 500)),
+                format!("Authorized context: {} project(s), {} task record(s) in the current sample.", boards.len(), tasks.len()),
+                format!("Task sample: {} open, {} completed, {} overdue, {} due within three days, and {} high/urgent open task(s).",
+                    open_tasks.len(), completed_count, overdue_count, due_soon_count, high_priority_count),
+                "This mode reports a factual snapshot only; free-form reasoning requires an approved model provider.".to_string(),
+            ];
+            for task in open_tasks.iter().take(6) {
+                let reference = record_text(task, "reference");
+                if !reference.is_empty() {
+                    lines.push(format!(
+                        "- [{}] {} — {} priority, {}, column: {}.",
+                        reference,
+                        truncate_chars(record_text(task, "title"), 140),
+                        record_text(task, "priority"),
+                        preview_task_due_state(task, &now),
+                        truncate_chars(record_text(task, "list"), 60),
+                    ));
+                }
+            }
+            lines.join("\n")
+        }
+        AssistantMode::Summary => {
+            let mut lines = vec![
+                "LOCAL PREVIEW SUMMARY — calculated from authorized records; no generative model was used.".to_string(),
+                format!("Projects in scope: {}.", boards.len()),
+                format!("Tasks in the supplied sample: {} total; {} open; {} completed.", tasks.len(), open_tasks.len(), completed_count),
+                format!("Delivery signals: {} overdue; {} due within three days; {} high/urgent open.", overdue_count, due_soon_count, high_priority_count),
+            ];
+            for board in boards.iter().take(12) {
+                let name = record_text(board, "name");
+                let board_tasks = tasks.iter().filter(|task| record_text(task, "board") == name).count();
+                let reference = record_text(board, "reference");
+                lines.push(if reference.is_empty() {
+                    format!("- {name}: {board_tasks} task record(s) in the sample.")
+                } else {
+                    format!("- [{}] {name}: {board_tasks} task record(s) in the sample.", reference)
+                });
+            }
+            for task in open_tasks.iter().filter(|task| {
+                preview_task_due_state(task, &now) == "overdue"
+                    || matches!(record_text(task, "priority").to_ascii_lowercase().as_str(), "high" | "urgent")
+            }).take(8) {
+                let reference = record_text(task, "reference");
+                lines.push(format!(
+                    "- [{}] {} — {} priority, {}.",
+                    reference,
+                    truncate_chars(record_text(task, "title"), 140),
+                    record_text(task, "priority"),
+                    preview_task_due_state(task, &now),
+                ));
+            }
+            lines.join("\n")
+        }
+        AssistantMode::TaskBreakdown => {
+            let mut candidates: Vec<&Value> = open_tasks.iter().copied().filter(|task| {
+                preview_task_due_state(task, &now) == "overdue"
+                    || matches!(record_text(task, "priority").to_ascii_lowercase().as_str(), "high" | "urgent")
+            }).collect();
+            if candidates.is_empty() {
+                candidates.extend(open_tasks.iter().take(3).copied());
+            }
+            candidates.truncate(5);
+            let mut proposed = Vec::with_capacity(candidates.len());
+            for task in &candidates {
+                let reference = record_text(task, "reference");
+                if reference.is_empty() {
+                    continue;
+                }
+                let title = truncate_chars(record_text(task, "title"), 120);
+                let due_state = preview_task_due_state(task, &now);
+                let priority = if due_state == "overdue"
+                    || matches!(record_text(task, "priority").to_ascii_lowercase().as_str(), "high" | "urgent")
+                { "high" } else { "medium" };
+                let action_title = if due_state == "overdue" {
+                    format!("Follow up on overdue work: {title}")
+                } else {
+                    format!("Confirm next step and owner: {title}")
+                };
+                proposed.push(json!({
+                    "title": truncate_chars(&action_title, 160),
+                    "description": format!(
+                        "Review the current status of this item in {} and record the next concrete step. This is a suggested follow-up, not an update to the source task.",
+                        truncate_chars(record_text(task, "list"), 60)
+                    ),
+                    "priority": priority,
+                    "estimated_minutes": 30,
+                    "reason": format!("Rule-based follow-up derived from [{reference}]. Review and edit before approval."),
+                    "source_refs": [reference],
+                }));
+            }
+            let summary = if proposed.is_empty() {
+                "No open task records were available in this authorized sample, so the preview engine has no follow-up tasks to suggest.".to_string()
+            } else {
+                format!("Prepared {} deterministic follow-up suggestion(s) from the authorized task sample. These are draft proposals only; no tasks have been created.", proposed.len())
+            };
+            let raw = serde_json::to_string(&json!({"summary": summary, "tasks": proposed})).ok()?;
+            let (normalized, references) = validate_task_breakdown(&raw, sources)?;
+            return Some((normalized, Some(references)));
+        }
+        AssistantMode::RiskReview => {
+            let mut lines = vec![
+                "LOCAL PREVIEW RISK REVIEW — deterministic signals only; no generative model was used.".to_string(),
+                format!("{} overdue task(s) and {} high/urgent open task(s) were found in the current sample.", overdue_count, high_priority_count),
+                "This preview context does not include a dedicated blocked-state flag, so it does not infer blocked tasks.".to_string(),
+            ];
+            let mut found = 0usize;
+            for task in &open_tasks {
+                let due_state = preview_task_due_state(task, &now);
+                let priority = record_text(task, "priority").to_ascii_lowercase();
+                if due_state == "overdue" || matches!(priority.as_str(), "high" | "urgent") {
+                    lines.push(format!(
+                        "- Risk signal [{}]: {} — {} priority, {}. Suggested human step: verify status, owner, and next milestone.",
+                        record_text(task, "reference"),
+                        truncate_chars(record_text(task, "title"), 140),
+                        priority,
+                        due_state,
+                    ));
+                    found += 1;
+                    if found >= 10 { break; }
+                }
+            }
+            if found == 0 {
+                lines.push("No overdue or high/urgent signals were found in the supplied task sample. This is not a guarantee that no other risks exist.".to_string());
+            }
+            lines.join("\n")
+        }
+        AssistantMode::MeetingSummary => {
+            let mut lines = vec![
+                "LOCAL PREVIEW MEETING EXTRACT — recorded fields are shown verbatim; no generative model was used.".to_string(),
+            ];
+            if meetings.is_empty() {
+                lines.push("No authorized meeting notes were found in this scope.".to_string());
+            }
+            for meeting in meetings.iter().take(10) {
+                lines.push(format!(
+                    "\n[{}] {} · project: {} · date: {}",
+                    record_text(meeting, "reference"),
+                    truncate_chars(record_text(meeting, "title"), 140),
+                    truncate_chars(record_text(meeting, "project"), 100),
+                    record_text(meeting, "meeting_at"),
+                ));
+                for (label, key) in [("Agenda", "agenda"), ("Notes", "notes"), ("Recorded action items", "action_items")] {
+                    let value = record_text(meeting, key).trim();
+                    if !value.is_empty() {
+                        lines.push(format!("{label}: {}", truncate_chars(value, 700)));
+                    }
+                }
+                if let Some(actions) = meeting.get("structured_action_items").and_then(Value::as_array) {
+                    for action in actions.iter().take(8) {
+                        lines.push(format!(
+                            "- Existing action: {} · assignee: {} · done: {} · due: {}",
+                            truncate_chars(record_text(action, "title"), 180),
+                            action.get("assignee").and_then(Value::as_str).unwrap_or("not recorded"),
+                            action.get("done").and_then(Value::as_bool).unwrap_or(false),
+                            record_text(action, "due_at"),
+                        ));
+                    }
+                }
+            }
+            lines.join("\n")
+        }
+        AssistantMode::ChatSummary => {
+            let mut lines = vec![
+                "LOCAL PREVIEW TEAM-CHAT EXTRACT — shared-channel messages only; private direct messages are excluded. No generative model was used.".to_string(),
+            ];
+            if messages.is_empty() {
+                lines.push("No authorized shared-channel messages were found in this scope.".to_string());
+            }
+            for message in messages.iter().take(20) {
+                lines.push(format!(
+                    "- [{}] {} · {}",
+                    record_text(message, "reference"),
+                    truncate_chars(record_text(message, "project"), 100),
+                    truncate_chars(record_text(message, "message"), 450),
+                ));
+            }
+            lines.join("\n")
+        }
+        AssistantMode::FileSummary => {
+            let mut lines = vec![
+                "LOCAL PREVIEW DOCUMENT EXTRACT — clean UTF-8 text is shown for inspection; no generative model was used.".to_string(),
+            ];
+            if files.is_empty() {
+                lines.push("No selected eligible file content was available.".to_string());
+            }
+            for file in files.iter().take(1) {
+                lines.push(format!(
+                    "[{}] {} · {}",
+                    record_text(file, "reference"),
+                    truncate_chars(record_text(file, "name"), 140),
+                    truncate_chars(record_text(file, "project"), 100),
+                ));
+                lines.push(truncate_chars(record_text(file, "content"), 4000));
+            }
+            lines.join("\n")
+        }
+    };
+
+    Some((answer, None))
+}
+
 async fn assistant(
     State(state): State<AppState>,
     WorkspaceUser(user_id, workspace_id): WorkspaceUser,
@@ -991,10 +1281,14 @@ async fn assistant(
 ) -> ApiResult<(HeaderMap, Json<AssistantResponse>)> {
     validate_request(&request)?;
 
-    let config = provider_config().ok_or_else(|| fail(
-        StatusCode::SERVICE_UNAVAILABLE,
-        "AI assistance is not configured on this environment",
-    ))?;
+    let config = provider_config();
+    let preview_mode = config.is_none() && preview_mode_enabled();
+    if config.is_none() && !preview_mode {
+        return Err(fail(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "AI assistance is not configured on this environment",
+        ));
+    }
 
     let user_limit = state.check_rate_limit(
         &rate_limit_key("user", Some(user_id), workspace_id),
@@ -1009,8 +1303,9 @@ async fn assistant(
     if !user_limit {
         return Err(fail(StatusCode::TOO_MANY_REQUESTS, "AI user request limit reached; please wait before trying again"));
     }
-    // Daily request ceilings provide an additional cost guardrail on top of the
-    // minute/hour throttles. They count admitted provider calls, not estimated currency.
+    // Daily request ceilings provide an additional usage guardrail on top of the
+    // minute/hour throttles. In preview mode they count local simulations; for a
+    // live provider they count requests, not estimated currency.
     let daily_user_limit = state.check_rate_limit(
         &rate_limit_key("daily-user", Some(user_id), workspace_id),
         configured_ai_rate_limit("CAMPUSFORGE_AI_DAILY_REQUEST_LIMIT_USER", 100, 10000),
@@ -1060,6 +1355,43 @@ async fn assistant(
     ).await?;
     let mut sanitized_context = context;
     redact_json_strings(&mut sanitized_context);
+
+    if preview_mode {
+        let (answer, proposal_references) = deterministic_preview_answer(
+            request.mode,
+            prompt,
+            &sanitized_context,
+            &sources,
+        ).ok_or_else(|| fail(StatusCode::INTERNAL_SERVER_ERROR, "Could not prepare deterministic preview response"))?;
+        let cited_sources = sources.into_iter().filter(|source| {
+            if let Some(references) = &proposal_references {
+                references.contains(&source.reference)
+            } else {
+                answer.contains(&format!("[{}]", source.reference))
+            }
+        }).collect();
+        tracing::info!(
+            user_id = %user_id,
+            workspace_id = %workspace_id,
+            mode = request.mode.as_str(),
+            "Completed local deterministic assistant preview request"
+        );
+        return Ok((no_store_headers(), Json(AssistantResponse {
+            answer,
+            mode: request.mode.as_str(),
+            model: "campusforge-local-rules-preview".to_string(),
+            generated_at: Utc::now(),
+            sources: cited_sources,
+            usage: UsageSummary {
+                prompt_tokens: None,
+                completion_tokens: None,
+            },
+            preview_mode: true,
+            actions_applied: false,
+        })));
+    }
+
+    let config = config.expect("provider configuration was checked before provider mode");
     let context_text = serde_json::to_string(&sanitized_context).map_err(|error| {
         tracing::error!(%error, "Could not serialize authorized AI context");
         fail(StatusCode::INTERNAL_SERVER_ERROR, "Could not prepare project context")
@@ -1205,6 +1537,7 @@ async fn assistant(
             prompt_tokens,
             completion_tokens,
         },
+        preview_mode: false,
         actions_applied: false,
     })))
 }
@@ -1969,6 +2302,96 @@ pub fn router() -> Router<AppState> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn deterministic_preview_mode_is_preview_only_and_never_overrides_provider_flag() {
+        assert!(preview_mode_is_permitted(Some("preview"), true, false));
+        assert!(preview_mode_is_permitted(Some("PREVIEW"), true, false));
+        assert!(!preview_mode_is_permitted(Some("production"), true, false));
+        assert!(!preview_mode_is_permitted(Some("development"), true, false));
+        assert!(!preview_mode_is_permitted(Some("preview"), false, false));
+        assert!(!preview_mode_is_permitted(Some("preview"), true, true));
+        assert!(!preview_mode_is_permitted(None, true, false));
+    }
+
+    #[test]
+    fn deterministic_preview_task_plan_is_validated_and_only_references_authorized_tasks() {
+        let context = json!({
+            "boards": [{"reference":"B1","name":"Launch project"}],
+            "tasks": [{
+                "reference":"T1",
+                "board":"Launch project",
+                "list":"To do",
+                "title":"Finish launch checklist",
+                "description":"Review outstanding launch work",
+                "priority":"high",
+                "due_at":"2026-01-01T00:00:00Z"
+            }]
+        });
+        let sources = vec![
+            AssistantSource {
+                reference: "B1".to_string(),
+                kind: "board",
+                label: "Launch project".to_string(),
+                resource_id: Uuid::new_v4(),
+            },
+            AssistantSource {
+                reference: "T1".to_string(),
+                kind: "task",
+                label: "Finish launch checklist".to_string(),
+                resource_id: Uuid::new_v4(),
+            },
+        ];
+
+        let (answer, references) = deterministic_preview_answer(
+            AssistantMode::TaskBreakdown,
+            "Prepare the next steps",
+            &context,
+            &sources,
+        ).expect("preview task plan should be generated");
+
+        let parsed = serde_json::from_str::<Value>(&answer).expect("proposal must be JSON");
+        assert!(parsed["summary"].as_str().unwrap().contains("deterministic"));
+        assert_eq!(parsed["tasks"].as_array().unwrap().len(), 1);
+        assert!(parsed["tasks"][0]["title"].as_str().unwrap().contains("Follow up"));
+        assert_eq!(parsed["tasks"][0]["source_refs"][0], "T1");
+        assert_eq!(references, Some(vec!["T1".to_string()]));
+    }
+
+    #[test]
+    fn deterministic_preview_supports_all_seven_modes_without_provider_usage() {
+        let context = json!({
+            "boards": [{"reference":"B1","name":"Launch project"}],
+            "tasks": [{"reference":"T1","board":"Launch project","list":"To do","title":"Prepare release","priority":"medium","due_at":null}],
+            "meeting_notes": [{"reference":"M1","title":"Planning","project":"Launch project","meeting_at":null,"agenda":"Release","notes":"Confirm launch date","action_items":"Prepare checklist","structured_action_items":[]}],
+            "shared_messages": [{"reference":"C1","project":"Launch project","message":"We should confirm the launch date"}],
+            "files": [{"reference":"F1","project":"Launch project","name":"notes.md","content":"Release checklist"}]
+        });
+        let sources = vec![
+            AssistantSource { reference: "B1".to_string(), kind: "board", label: "Launch project".to_string(), resource_id: Uuid::new_v4() },
+            AssistantSource { reference: "T1".to_string(), kind: "task", label: "Prepare release".to_string(), resource_id: Uuid::new_v4() },
+            AssistantSource { reference: "M1".to_string(), kind: "meeting_note", label: "Planning".to_string(), resource_id: Uuid::new_v4() },
+            AssistantSource { reference: "C1".to_string(), kind: "chat_message", label: "Launch discussion".to_string(), resource_id: Uuid::new_v4() },
+            AssistantSource { reference: "F1".to_string(), kind: "file", label: "notes.md".to_string(), resource_id: Uuid::new_v4() },
+        ];
+        let modes = [
+            AssistantMode::Ask,
+            AssistantMode::Summary,
+            AssistantMode::TaskBreakdown,
+            AssistantMode::RiskReview,
+            AssistantMode::MeetingSummary,
+            AssistantMode::ChatSummary,
+            AssistantMode::FileSummary,
+        ];
+        for mode in modes {
+            let (answer, _) = deterministic_preview_answer(mode, "Test prompt", &context, &sources)
+                .expect("every assistant mode should return a safe preview response");
+            assert!(!answer.trim().is_empty(), "mode {} returned an empty answer", mode.as_str());
+            if !matches!(mode, AssistantMode::TaskBreakdown) {
+                assert!(answer.contains("LOCAL PREVIEW"), "mode {} must identify the deterministic preview", mode.as_str());
+            }
+        }
+    }
 
     #[test]
     fn normalized_provider_host_accepts_bracketed_ipv6() {

@@ -301,7 +301,8 @@ export default function AiAssistantPanel({ onClose, boards = [], lists = [], act
         mode: result.mode,
         sources: result.sources || [],
         model: result.model,
-        usage: result.usage
+        usage: result.usage,
+        previewMode: result.preview_mode === true
       }]);
     } catch (requestError) {
       if (requestGeneration === conversationGeneration.current) {
@@ -405,6 +406,7 @@ export default function AiAssistantPanel({ onClose, boards = [], lists = [], act
   }
 
   const enabled = status?.enabled === true;
+  const previewMode = status?.preview_mode === true;
 
   return (
     <div className="ai-panel-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !loading) onClose(); }}>
@@ -415,7 +417,7 @@ export default function AiAssistantPanel({ onClose, boards = [], lists = [], act
             <div>
               <p className="eyebrow">CAMPUSFORGE INTELLIGENCE</p>
               <h2 id="ai-panel-title">Project assistant</h2>
-              <span className="ai-panel-subtitle"><span className={enabled ? "ai-status-dot active" : "ai-status-dot"} /> {enabled ? "Configured · Read-only mode" : "Not configured on this environment"}</span>
+              <span className="ai-panel-subtitle"><span className={enabled ? "ai-status-dot active" : "ai-status-dot"} /> {enabled ? previewMode ? "Local preview · no provider" : "Configured · Read-only mode" : "Not configured on this environment"}</span>
             </div>
           </div>
           <button className="ai-proposal-review-button" type="button" onClick={async () => { setProposalActionError(""); setProposalReviewOpen(true); try { await refreshProposals(); } catch (requestError) { setProposalActionError(requestError.message || "Saved proposals are unavailable."); } }} aria-label="Review saved task proposals"><ClipboardCheck size={14} /> Review proposals ({savedProposals.filter((item) => item.status === "pending").length})</button>
@@ -492,6 +494,12 @@ export default function AiAssistantPanel({ onClose, boards = [], lists = [], act
           )}
         </div>
 
+        {previewMode && (
+          <div className="ai-preview-mode-note" role="status">
+            <ShieldCheck size={14} />
+            <span><strong>Deterministic preview mode.</strong> Uses rules and authorized CampusForge records on this API only. It is not a generative model; no third-party provider is called and no token usage is billed.</span>
+          </div>
+        )}
         <div className="ai-panel-content">
           {statusError && <div className="ai-inline-error" role="alert"><AlertCircle size={15} /> {statusError}</div>}
           {mode === "file_summary" && filesError && <div className="ai-inline-error" role="alert"><AlertCircle size={15} /> {filesError}</div>}
@@ -516,7 +524,17 @@ export default function AiAssistantPanel({ onClose, boards = [], lists = [], act
             <div className="ai-welcome-state">
               <span className="ai-welcome-icon"><Lightbulb size={21} /></span>
               <h3>What should we work through?</h3>
-              <p>{mode === "meeting_summary" ? "Review decisions and action items from authorized meeting notes." : mode === "chat_summary" ? "Review recent decisions and action items from authorized shared-channel messages." : mode === "file_summary" ? "Summarize one selected clean text document. The file is sent only after you acknowledge the data-sharing notice." : "Ask about accessible project records, request a concise summary, or draft a task plan for your team."}</p>
+              <p>{previewMode
+                ? mode === "task_breakdown"
+                  ? "Generate deterministic follow-up suggestions from the selected project's authorized task records. Save them for human review; nothing is created automatically."
+                  : mode === "meeting_summary"
+                    ? "Inspect authorized meeting notes and recorded action items. This preview extracts recorded fields without calling a model."
+                    : mode === "chat_summary"
+                      ? "Inspect recent authorized shared-channel messages. Direct messages are excluded; this preview extracts records without calling a model."
+                      : mode === "file_summary"
+                        ? "Inspect one selected clean UTF-8 text document inside the CampusForge API. No external provider receives the file."
+                        : "Try the local rules-based summary and risk signals. Free-form generative reasoning requires an approved provider."
+                : mode === "meeting_summary" ? "Review decisions and action items from authorized meeting notes." : mode === "chat_summary" ? "Review recent decisions and action items from authorized shared-channel messages." : mode === "file_summary" ? "Summarize one selected clean text document. The file is sent only after you acknowledge the data-sharing notice." : "Ask about accessible project records, request a concise summary, or draft a task plan for your team."}</p>
               <div className="ai-starter-list">
                 {(mode === "file_summary"
                   ? [{ label: "Summarize selected document", prompt: "Summarize the selected document. Identify its purpose, key facts, important dates, decisions, risks, and explicit action items. Cite the source [F1]." }]
@@ -538,7 +556,7 @@ export default function AiAssistantPanel({ onClose, boards = [], lists = [], act
                 <article className={"ai-message ai-message-" + message.role} key={index}>
                   <div className="ai-message-avatar">{message.role === "assistant" ? <Sparkles size={15} /> : <span>You</span>}</div>
                   <div className="ai-message-main">
-                    <div className="ai-message-label">{message.role === "assistant" ? "CampusForge assistant" : "You"}</div>
+                    <div className="ai-message-label">{message.role === "assistant" ? message.previewMode ? "CampusForge preview assistant" : "CampusForge assistant" : "You"}</div>
                     {message.role === "assistant" ? <AssistantAnswer message={message} onSaveProposal={message.mode === "task_breakdown" ? saveTaskProposal : undefined} proposalSaving={proposalSaving} /> : <p className="ai-user-copy">{message.content}</p>}
                     {message.role === "assistant" && message.sources?.length > 0 && (
                       <div className="ai-citations">
@@ -550,7 +568,10 @@ export default function AiAssistantPanel({ onClose, boards = [], lists = [], act
                         ))}
                       </div>
                     )}
-                    {message.role === "assistant" && message.usage && (
+                    {message.role === "assistant" && message.previewMode && (
+                      <p className="ai-message-meta">Deterministic local preview · no external model call · no token usage</p>
+                    )}
+                    {message.role === "assistant" && !message.previewMode && message.usage && (
                       <p className="ai-message-meta">
                         {message.model} · {message.usage.prompt_tokens ?? "—"} input / {message.usage.completion_tokens ?? "—"} output tokens
                       </p>
@@ -569,7 +590,9 @@ export default function AiAssistantPanel({ onClose, boards = [], lists = [], act
           {enabled && (
             <label className="ai-data-consent">
               <input type="checkbox" checked={privacyAcknowledged} onChange={(event) => setPrivacyAcknowledged(event.target.checked)} />
-              <span>I understand that my prompt, recent conversation, and the records selected by the chosen mode (projects/tasks, meeting notes, shared-channel messages, or the selected clean text file) will be sent to the configured AI provider. Changing projects starts a fresh conversation and requires a new acknowledgement.</span>
+              <span>{previewMode
+                ? "I understand that my prompt and selected authorized records are processed inside the CampusForge preview API by a deterministic rules-based simulator. They are not sent to an external AI provider. Changing projects starts a fresh session and requires a new acknowledgement."
+                : "I understand that my prompt, recent conversation, and the records selected by the chosen mode (projects/tasks, meeting notes, shared-channel messages, or the selected clean text file) will be sent to the configured AI provider. Changing projects starts a fresh conversation and requires a new acknowledgement."}</span>
             </label>
           )}
           <div className="ai-composer-wrap">
@@ -582,7 +605,7 @@ export default function AiAssistantPanel({ onClose, boards = [], lists = [], act
                   submitPrompt();
                 }
               }}
-              placeholder={!enabled ? "AI is unavailable until server configuration is complete" : !privacyAcknowledged ? "Acknowledge the data-sharing notice to begin…" : mode === "meeting_summary" ? "Summarize the latest meeting notes and decisions…" : mode === "chat_summary" ? "Summarize recent shared-channel decisions and action items…" : mode === "file_summary" ? "Ask a question about the selected document…" : "Ask about tasks, priorities, or project risks…"}
+              placeholder={!enabled ? "AI is unavailable until server configuration is complete" : !privacyAcknowledged ? "Acknowledge the data-processing notice to begin…" : mode === "meeting_summary" ? "Inspect recorded meeting notes and action items…" : mode === "chat_summary" ? "Inspect recent shared-channel messages…" : mode === "file_summary" ? "Inspect the selected clean text document…" : previewMode ? "Try a local project summary or risk review…" : "Ask about tasks, priorities, or project risks…"}
               rows={2}
               maxLength={2000}
               disabled={!enabled || !privacyAcknowledged || loading}
