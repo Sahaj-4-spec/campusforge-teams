@@ -1,10 +1,10 @@
 # CampusForge Teams — Integrated Release Acceptance
 
-**Status date:** 28 November 2026  
+**Status date:** 1 December 2026  
 **Scope:** Track A collaboration product plus optional Track B AI assistant and human-approved task proposals.  
 **Integrated source commit:** `bced1af502303b86bfb17d0eabdac18ea2985dc1` (PR #41)  
-**Current main commit:** `4f27ee69e4d90ea9292859090c3f435235d66715` (PR #53; production Blueprint only)  
-**Release status:** Track A/B source, Track B hardening, secure password recovery and Resend-backed invitation delivery are merged to `main`. The canonical Render frontend and Rust API preview are deployed `live` on the current main commit. Production acceptance is still incomplete.
+**Current main commit:** `e6f9c630583861a9af069daa0248c2a3623dc10e` (latest UI/UX, theme and contrast updates)  
+**Release status:** Track A/B source, Track B hardening, secure password recovery, invitation delivery code, UI/UX refresh and theme/contrast improvements are merged to `main`. The static Render preview frontend is deployed `live` on the current main commit. Production acceptance is still incomplete.
 
 ## 1. What the candidate contains
 
@@ -99,3 +99,16 @@ JWTs issued before session migration 0015 do not contain `jti`; users will need 
 **Launch decision:** **Not production-ready** until the production Blueprint can be provisioned with reviewed costs, a dedicated API is attached to `campusforge_app_runtime`, production frontend/API origins and custom domain are verified, production private storage and private ClamAV scanning pass, Google/GitHub/Discord OAuth and email delivery credentials are configured/tested, migration 0018 is applied through the protected migration operation, recurring backup/PITR costs and retention are approved and populated-data restore evidence exists, and two-account, mobile and accessibility acceptance pass.
 
 Do not describe the application as production-ready before each applicable gate has evidence. The notification authorization change (migration 0016) is already applied to the live application database; a running API binary must match that schema.
+
+
+## 6. 1 December 2026 verification addendum
+
+- **Current `main`:** `e6f9c630583861a9af069daa0248c2a3623dc10e`.
+- **Post-merge CI:** CampusForge CI run [46472310743](https://github.com/Sahaj-4-spec/campusforge-teams/actions/runs/46472310743) and Security run [46472310705](https://github.com/Sahaj-4-spec/campusforge-teams/actions/runs/46472310705) completed successfully. The suite includes the frontend build and client tests, Rust backend check/unit tests, dependency audit and CodeQL.
+- **Preview frontend:** Render reports the static preview deployment live on `e6f9c630`. The public URL remains `https://campusforge-preview.onrender.com/`; this is not a production domain or production topology.
+- **Neon journal check:** the default-branch `campusforge_app` database has successful migrations 0001–0017; the isolated preview `campusforge_release_preview` database has successful migrations 0001–0018. Migration 0018 remains preview-only.
+- **Runtime database access:** `campusforge_app_runtime` and `campusforge_release_runtime` no longer have SELECT/INSERT/UPDATE/DELETE/TRUNCATE rights on `public._sqlx_migrations`. They retain application-task SELECT/UPDATE and lack schema CREATE. Migration work must use the separate protected migration credential.
+- **Snapshot/restore:** Neon still reports no recurring snapshot schedule. The existing 28 November manual snapshot/restore drill verifies schema and journal only, not populated data. The default Neon branch remains unprotected.
+- **GitHub branch protection:** no repository rulesets are present. The connected GitHub integration cannot administer branch-protection settings; owner-side setup remains required.
+- **Presentation path:** the sign-in page now has an **Explore the interactive demo** button. Sample users/tasks are synthetic and browser-local; they are not API/PostgreSQL records. See [Presentation Runbook](PRESENTATION_RUNBOOK.md).
+- **Production acceptance:** still **not complete**. A production API/static site, private production ClamAV scanner, production OAuth/Resend/storage secrets, migration 0018, recurring backups/PITR, populated-data restore evidence, custom domain, WAF/monitoring and two-account/browser/mobile/accessibility acceptance remain outstanding. Do not call the preview a production launch.
