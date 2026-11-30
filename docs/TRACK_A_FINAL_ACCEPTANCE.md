@@ -3,8 +3,8 @@
 **Status date:** 1 December 2026  
 **Scope:** Track A collaboration product plus optional Track B AI assistant and human-approved task proposals.  
 **Integrated source commit:** `bced1af502303b86bfb17d0eabdac18ea2985dc1` (PR #41)  
-**Current main commit:** `e6f9c630583861a9af069daa0248c2a3623dc10e` (latest UI/UX, theme and contrast updates)  
-**Release status:** Track A/B source, Track B hardening, secure password recovery, invitation delivery code, UI/UX refresh and theme/contrast improvements are merged to `main`. The static Render preview frontend is deployed `live` on the current main commit. Production acceptance is still incomplete.
+**Main baseline before presentation PR #83:** `e6f9c630583861a9af069daa0248c2a3623dc10e` (latest UI/UX, theme and contrast updates)  
+**Release status:** Track A/B source, Track B hardening, secure password recovery, invitation delivery code, UI/UX refresh and theme/contrast improvements are merged to `main`. The static Render preview frontend is deployed `live` on the pre-PR #83 baseline `e6f9c63`; the refreshed presentation demo is pending PR #83 and its Render deployment. Production acceptance is still incomplete.
 
 ## 1. What the candidate contains
 
@@ -103,7 +103,7 @@ Do not describe the application as production-ready before each applicable gate 
 
 ## 6. 1 December 2026 verification addendum
 
-- **Current `main`:** `e6f9c630583861a9af069daa0248c2a3623dc10e`.
+- **Main baseline before presentation PR #83:** `e6f9c630583861a9af069daa0248c2a3623dc10e`.
 - **Post-merge CI:** CampusForge CI run [46472310743](https://github.com/Sahaj-4-spec/campusforge-teams/actions/runs/46472310743) and Security run [46472310705](https://github.com/Sahaj-4-spec/campusforge-teams/actions/runs/46472310705) completed successfully. The suite includes the frontend build and client tests, Rust backend check/unit tests, dependency audit and CodeQL.
 - **Preview frontend:** Render reports the static preview deployment live on `e6f9c630`. The public URL remains `https://campusforge-preview.onrender.com/`; this is not a production domain or production topology.
 - **Neon journal check:** the default-branch `campusforge_app` database has successful migrations 0001–0017; the isolated preview `campusforge_release_preview` database has successful migrations 0001–0018. Migration 0018 remains preview-only.
