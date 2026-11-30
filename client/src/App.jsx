@@ -904,7 +904,7 @@ export default function App() {
 
     return () => {
       cancelled = true;
-      window.clearTimeout(coldStartTimer);
+      cancelled = true;
     };
   }, [isAuthenticated, demoMode]);
 
