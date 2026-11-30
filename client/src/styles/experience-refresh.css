@@ -2231,3 +2231,159 @@ dialog.feature-modal {
 :root[data-theme="dark"] .ref-highlight-card.ref-highlight-dark .ref-highlight-foot {
   color: #dcf58b;
 }
+
+
+/* Dark-theme text contrast pass: lift secondary copy and control hints
+   while preserving intentional status, brand, and colored-card treatments. */
+:root[data-theme="dark"] {
+  --ink: #f4f2fc;
+  --text-primary: #f4f2fc;
+  --muted: #b9b5cc;
+  --text-secondary: #d2cee0;
+  --text-muted: #b9b5cc;
+}
+
+:root[data-theme="dark"] body,
+:root[data-theme="dark"] .main-content,
+:root[data-theme="dark"] .page-content,
+:root[data-theme="dark"] .feature-page,
+:root[data-theme="dark"] .ref-page,
+:root[data-theme="dark"] .auth-screen {
+  color: #f4f2fc;
+}
+
+:root[data-theme="dark"] :is(h1, h2, h3, h4, h5, h6) {
+  color: #f4f2fc;
+}
+
+:root[data-theme="dark"] .page-content :is(p, small, label, th, td, li, dt, dd, figcaption, legend),
+:root[data-theme="dark"] .auth-screen :is(p, small, label, th, td, li, dt, dd, figcaption, legend),
+:root[data-theme="dark"] .dialog-card :is(p, small, label, th, td, li, dt, dd, figcaption, legend),
+:root[data-theme="dark"] .modal-card :is(p, small, label, th, td, li, dt, dd, figcaption, legend),
+:root[data-theme="dark"] .task-drawer :is(p, small, label, th, td, li, dt, dd, figcaption, legend),
+:root[data-theme="dark"] .command-palette :is(p, small, label, th, td, li, dt, dd, figcaption, legend) {
+  color: #c7c3d7;
+}
+
+:root[data-theme="dark"] .eyebrow,
+:root[data-theme="dark"] .page-content .eyebrow,
+:root[data-theme="dark"] .auth-screen .eyebrow {
+  color: #b4aaff;
+}
+
+:root[data-theme="dark"] .page-subtitle,
+:root[data-theme="dark"] .ref-subtitle,
+:root[data-theme="dark"] .muted-copy,
+:root[data-theme="dark"] .metric-note,
+:root[data-theme="dark"] .metric-label,
+:root[data-theme="dark"] .project-summary-main small,
+:root[data-theme="dark"] .upcoming-task small,
+:root[data-theme="dark"] .profile-copy small,
+:root[data-theme="dark"] .breadcrumbs,
+:root[data-theme="dark"] .sidebar-section-label,
+:root[data-theme="dark"] .workspace-switcher small,
+:root[data-theme="dark"] .ref-stat-note,
+:root[data-theme="dark"] .ref-stat-label,
+:root[data-theme="dark"] .feature-page-heading .ref-subtitle,
+:root[data-theme="dark"] .page-footer,
+:root[data-theme="dark"] .auth-security,
+:root[data-theme="dark"] .auth-switch,
+:root[data-theme="dark"] .auth-divider,
+:root[data-theme="dark"] .auth-intro > p:last-child {
+  color: #b9b5cc;
+}
+
+:root[data-theme="dark"] .feature-calendar-day-number,
+:root[data-theme="dark"] .feature-calendar-day > small,
+:root[data-theme="dark"] .feature-calendar-day.outside .feature-calendar-day-number,
+:root[data-theme="dark"] .feature-chat-meta time,
+:root[data-theme="dark"] .feature-note-card-head small,
+:root[data-theme="dark"] .feature-file-copy small,
+:root[data-theme="dark"] .feature-file-picker small,
+:root[data-theme="dark"] .task-description,
+:root[data-theme="dark"] .task-date,
+:root[data-theme="dark"] .column-add,
+:root[data-theme="dark"] .column-add-task,
+:root[data-theme="dark"] .drag-handle {
+  color: #b9b5cc;
+}
+
+:root[data-theme="dark"] .workspace-switcher,
+:root[data-theme="dark"] .search-box,
+:root[data-theme="dark"] .command-search-trigger,
+:root[data-theme="dark"] .mobile-workspace-select select,
+:root[data-theme="dark"] input:not([type="checkbox"]):not([type="radio"]),
+:root[data-theme="dark"] textarea,
+:root[data-theme="dark"] select {
+  color: #f0eef9;
+}
+
+:root[data-theme="dark"] input::placeholder,
+:root[data-theme="dark"] textarea::placeholder,
+:root[data-theme="dark"] select:invalid {
+  color: #aaa6be;
+  opacity: 1;
+}
+
+:root[data-theme="dark"] input:disabled,
+:root[data-theme="dark"] textarea:disabled,
+:root[data-theme="dark"] select:disabled,
+:root[data-theme="dark"] button:disabled {
+  color: #aaa6be;
+  opacity: .88;
+}
+
+/* The lime highlight is a deliberately light surface, so retain dark copy. */
+:root[data-theme="dark"] .ref-highlight-card.ref-highlight-lime,
+:root[data-theme="dark"] .ref-highlight-card.ref-highlight-lime > div,
+:root[data-theme="dark"] .ref-highlight-card.ref-highlight-lime p,
+:root[data-theme="dark"] .ref-highlight-card.ref-highlight-lime .ref-highlight-label {
+  color: #42552b;
+}
+
+:root[data-theme="dark"] .ref-highlight-card.ref-highlight-lime > strong {
+  color: #192719;
+}
+
+/* Preserve the stronger foreground pair on the dark-green Coming up card. */
+:root[data-theme="dark"] .ref-highlight-card.ref-highlight-dark > div,
+:root[data-theme="dark"] .ref-highlight-card.ref-highlight-dark > strong {
+  color: #f5f7f2;
+}
+
+:root[data-theme="dark"] .ref-highlight-card.ref-highlight-dark p {
+  color: #c9d6cc;
+}
+
+:root[data-theme="dark"] .ref-highlight-card.ref-highlight-dark .ref-highlight-foot {
+  color: #dcf58b;
+}
+
+/* Keep links distinguishable from body copy in dark mode. */
+:root[data-theme="dark"] .page-content a:not(.button):not(.theme-toggle),
+:root[data-theme="dark"] .auth-screen a:not(.button):not(.theme-toggle),
+:root[data-theme="dark"] .dialog-card a:not(.button) {
+  color: #b9adff;
+  text-decoration-color: rgba(185, 173, 255, .55);
+}
+
+:root[data-theme="dark"] .page-content a:not(.button):not(.theme-toggle):hover,
+:root[data-theme="dark"] .auth-screen a:not(.button):not(.theme-toggle):hover,
+:root[data-theme="dark"] .dialog-card a:not(.button):hover {
+  color: #d0c9ff;
+}
+
+/* Ensure secondary navigation and form labels remain readable on dark surfaces. */
+:root[data-theme="dark"] .nav-item,
+:root[data-theme="dark"] .sidebar-project,
+:root[data-theme="dark"] .mobile-nav-list .nav-item,
+:root[data-theme="dark"] .mobile-workspace-select,
+:root[data-theme="dark"] .mobile-nav-heading button,
+:root[data-theme="dark"] .topbar-profile-button {
+  color: #c7c3d7;
+}
+
+:root[data-theme="dark"] .nav-item.active,
+:root[data-theme="dark"] .sidebar-project.selected {
+  color: #e1dcff;
+}
