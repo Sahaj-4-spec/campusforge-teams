@@ -10,7 +10,7 @@ CampusForge Teams is a project management and collaboration platform for college
 
 This project is being developed as part of the **ALTA BUILDER 30 Challenge — Track A (Full-Stack Product)**.
 
-> **Presentation preview (1 December 2026):** [Open CampusForge](https://campusforge-preview.onrender.com/). For a no-login walkthrough, choose **Explore the interactive demo** on the sign-in page. It uses synthetic, browser-local data; demo edits are not shared with other users or stored in PostgreSQL. See the [presentation runbook](docs/PRESENTATION_RUNBOOK.md).
+> **Presentation preview (1 December 2026):** [Open CampusForge](https://campusforge-preview.onrender.com/). For a no-login walkthrough, choose the demo entry on the sign-in page. It uses synthetic, browser-local data; demo edits are not shared with other users or stored in PostgreSQL. See the [presentation runbook](docs/PRESENTATION_RUNBOOK.md).
 >
 > **Release boundary:** this URL is the integrated preview, not the production launch. Production infrastructure and external acceptance gates are still open. See [Track A final acceptance](docs/TRACK_A_FINAL_ACCEPTANCE.md).
 
