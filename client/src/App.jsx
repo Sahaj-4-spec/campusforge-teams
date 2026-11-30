@@ -81,7 +81,7 @@ const navigation = [
   { id: "Reports", label: "Analytics", icon: BarChart3 }
 ];
 
-const demoNavigationIds = new Set(["Overview", "Projects", "My Tasks", "Activity"]);
+const demoNavigationIds = new Set(["Overview", "Projects", "Activity"]);
 
 function initials(name) {
   return (name || "U").split(" ").map((part) => part[0]).join("").slice(0, 2).toUpperCase();
