@@ -1644,7 +1644,7 @@ export default function App() {
         {loading && <div className="workspace-inline-progress" role="status" aria-label="Updating workspace" />}
         {demoMode && (
           <div className="demo-mode-banner" role="status">
-            <span><Sparkles size={14} /> Interactive demo · Changes are saved only in this browser</span>
+            <span><Sparkles size={14} /> Interactive demo · Sample data · Changes stay in this browser</span>
             <button type="button" onClick={logout}>Exit demo</button>
           </div>
         )}
