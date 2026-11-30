@@ -152,7 +152,9 @@ export default function ProjectPulseDashboard({ onClose, boards = [], onOpenTask
                     <h3>{data.health_label === "no_data" ? "No tasks yet" : humanize(data.health_label)}</h3>
                     <p>{data.health_label === "no_data"
                       ? "Add tasks to calculate project health, delivery risks and workload."
-                      : `${data.open_tasks} open tasks sampled · ${data.completed_tasks} completed in sample · ${data.total_tasks == null ? "workspace total unavailable at board cap" : data.total_tasks + " total tasks"}`}</p>
+                      : data.health_label === "partial" && !hasSampledTasks
+                        ? "No tasks were included in this sample. Narrow the scope to a single project for a complete view."
+                        : `${data.open_tasks} open tasks sampled · ${data.completed_tasks} completed in sample · ${data.total_tasks == null ? "workspace total unavailable at board cap" : data.total_tasks + " total tasks"}`}</p>
                   </div>
                 </div>
                 <div className="pulse-overview-note">
@@ -192,9 +194,13 @@ export default function ProjectPulseDashboard({ onClose, boards = [], onOpenTask
                       </article>
                     ))}
                   </div>
-                ) : <p className="pulse-empty">{hasSampledTasks
-                  ? "No high-priority risk signals were found in this scope."
-                  : "Add tasks to this project to calculate delivery risks and next best actions."}</p>}
+                ) : <p className="pulse-empty">{data.sample_capped
+                  ? hasSampledTasks
+                    ? "No high-priority risk signals were found in the sampled tasks. Additional work may exist outside this sample."
+                    : "No tasks were included in this sample. Narrow the scope to a single project to inspect its tasks."
+                  : hasSampledTasks
+                    ? "No high-priority risk signals were found in this scope."
+                    : "Add tasks to this project to calculate delivery risks and next best actions."}</p>}
               </section>
 
               <section className="pulse-two-columns">
@@ -210,9 +216,13 @@ export default function ProjectPulseDashboard({ onClose, boards = [], onOpenTask
                       ))}
                     </div>
                   ) : <p className="pulse-empty">{!hasSampledTasks
-                    ? "Add tasks to calculate assignee workload and capacity."
+                    ? data.sample_capped
+                      ? "No tasks were included in this sample. Narrow the scope to a single project to calculate workload."
+                      : "Add tasks to calculate assignee workload and capacity."
                     : data.open_tasks === 0
-                      ? "No open work remains in this scope."
+                      ? data.sample_capped
+                        ? "No open work was found in this sample. Additional open work may exist outside the sample."
+                        : "No open work remains in this scope."
                       : "No assigned open work in this scope."}</p>}
                   <div className="pulse-unassigned"><span>Unassigned work</span><strong>{data.unassigned_tasks} tasks · {formatHours(data.unassigned_estimated_minutes)} estimated</strong></div>
                   <p className="pulse-footnote">Effort is split across multiple assignees; missing estimates are shown separately, not counted as zero work.</p>
