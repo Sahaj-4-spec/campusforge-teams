@@ -153,6 +153,8 @@ Project Pulse reads are limited to 30 requests per user per minute and 300 per w
 
 ### Provider configuration
 
+The current implementation is prepared for a generic OpenAI-compatible Chat Completions provider. No vendor, endpoint, model, or credential has been selected. See the [OpenAI-compatible provider integration runbook](OPENAI_COMPATIBLE_PROVIDER_SETUP.md) for the exact request/response contract, server-only Render settings, privacy review, preview safeguards, and staged activation procedure.
+
 Configure these values only in the Rust API environment:
 
 - `CAMPUSFORGE_AI_ENABLED=true`
