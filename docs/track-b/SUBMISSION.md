@@ -154,3 +154,19 @@ These are outside the bounded Track B release and must not be described as imple
 **Live AI activation: intentionally gated.** No provider is selected or configured, no provider credentials are committed, and the default feature flag remains off. Live-model acceptance, provider data-processing approval, hard spend limits, and real multi-account browser evidence are still required before AI may be enabled for real workspace data.
 
 This is the accurate submission boundary: the Track B code deliverable and deterministic regression suite are complete; external/provider-dependent production sign-off is not.
+
+## 9. Verified submission and post-merge CI (30 November 2026)
+
+Track B submission documentation and the reproducible acceptance script were merged into `main` through PR [#68](https://github.com/Sahaj-4-spec/campusforge-teams/pull/68).
+
+- Final merge commit: `75e66f58736ea1faaf76908a8fe3b3d60d204ccd`.
+- [Post-merge CampusForge CI — run 46368137645](https://github.com/Sahaj-4-spec/campusforge-teams/actions/runs/46368137645): passed.
+- [Post-merge CampusForge Security — run 46368137618](https://github.com/Sahaj-4-spec/campusforge-teams/actions/runs/46368137618): passed.
+- Rust unit tests: 86 passed, zero failed.
+- Frontend build, static-host tests, Save Locker encryption tests, optimistic Kanban tests, command-search tests, dependency audit, and CodeQL: passed.
+- Submission report: [SUBMISSION.md](SUBMISSION.md).
+- Deterministic local suite: [scripts/track-b-acceptance.sh](../../scripts/track-b-acceptance.sh).
+
+The Rust dependency audit completed successfully with two **unmaintained-crate warnings**, not reported vulnerabilities: `chrono 0.4.45` (RUSTSEC-2026-0543) and `proc-macro-error2 2.0.1` (RUSTSEC-2026-0173). The advisory output stated no fixed upgrade was available at verification time. Keep these visible in dependency maintenance; do not represent the audit as warning-free.
+
+This post-merge CI evidence confirms deterministic repository checks. It does not replace provider-dependent model evaluation, real two-account browser acceptance, accessibility review, or privacy/cost approval. The provider remains disabled by default.
