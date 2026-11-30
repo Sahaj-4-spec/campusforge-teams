@@ -130,3 +130,14 @@ Before launch, set and approve an automatic snapshot/PITR retention policy appro
 
 
 See [User and Owner Credential Security](USER_AND_OWNER_CREDENTIAL_SECURITY.md) for production secret generation, owner account protection and rotation guidance.
+
+
+## 10. Release security gates (30 November 2026)
+
+- The integrated preview API and frontend are on the hardened `main` commit. The API applies baseline response headers; the frontend Blueprint adds an enforcing CSP with explicit API/WebSocket/font sources.
+- The production Blueprint is configured to require private S3-compatible storage and ClamAV; the API fails closed in production mode if the scanner is not configured or healthy. The private scanner and production API are not provisioned yet.
+- The current Neon project is on the Free plan. Automated snapshot schedules and protected production branches require a paid Neon plan. The production branch currently has one older manual snapshot (28 November 2026), no automatic schedule, and is not marked protected. Do not claim backup/restore acceptance until a recurring plan is enabled and a restore has been rehearsed.
+- Restore drill evidence: the existing `campusforge-restore-drill-2026-11-28` branch is ready and was restored from `campusforge-prelaunch-2026-11-28`. Both it and primary `campusforge_app` show successful SQLx migrations 001–017 and matching schema; counts for users, workspaces, members, boards, tasks, and workspace files are zero on both. This verifies the restore path for the current empty/schema-only dataset, not a populated-user-data recovery. A populated-data restore drill remains open.
+- GitHub `main` is not protected. The connected GitHub integration used here supports repository inspection and code changes, but does not grant the Administration permission needed to configure branch protection. Apply the PR, review, and required-check policy through GitHub repository settings.
+- Owner/admin accounts must enable MFA/passkeys at their identity provider (Google, GitHub, or Discord). The application does not verify the IdP MFA state or implement a separate TOTP/WebAuthn challenge; do not describe owner MFA as enforced by CampusForge itself.
+- Before public release, complete a two-account authorization test, a restore drill, provider-specific OAuth test, malware EICAR test on a private scanner, and live response-header/browser CSP test.

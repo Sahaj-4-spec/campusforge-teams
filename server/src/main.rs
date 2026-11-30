@@ -56,6 +56,10 @@ fn apply_security_headers(headers: &mut axum::http::HeaderMap) {
         HeaderName::from_static("strict-transport-security"),
         HeaderValue::from_static("max-age=31536000; includeSubDomains"),
     );
+    headers.insert(
+        HeaderName::from_static("content-security-policy"),
+        HeaderValue::from_static("default-src 'none'; base-uri 'none'; frame-ancestors 'none'"),
+    );
 }
 
 async fn security_headers(
@@ -425,6 +429,10 @@ mod security_header_tests {
         assert_eq!(
             headers["strict-transport-security"],
             "max-age=31536000; includeSubDomains"
+        );
+        assert_eq!(
+            headers["content-security-policy"],
+            "default-src 'none'; base-uri 'none'; frame-ancestors 'none'"
         );
     }
 }

@@ -97,3 +97,29 @@ Never send a secret to an assistant or paste it into a support request. Share on
 Never share actual values for `JWT_SECRET`, database connection strings, OAuth client secrets, Resend keys, storage access/secret keys, session cookies, password-reset URLs/tokens, or provider access tokens. A screenshot with an unredacted secret is a credential disclosure and should trigger rotation.
 
 For security review, share the variable **name**, whether it is configured, its environment (preview or production), and a redacted error. Never share the value itself.
+
+
+## 7. Browser execution policy
+
+The integrated preview and production Blueprint now define a Content Security Policy. It defaults to same-origin resources, blocks plugin/object embedding, blocks all framing, and limits scripts to same-origin code. Google Fonts are explicitly allowed because the UI imports the Inter and JetBrains Mono font families. User-uploaded image previews use blob URLs, so `blob:` is allowed only for image/frame/worker sources. The preview API and WebSocket host are explicitly allowlisted.
+
+The production frontend CSP currently names the planned API hostname `campusforge-production-api.onrender.com`. Confirm that Render's assigned service hostname matches this exact origin (and `VITE_API_BASE_URL`) before the first production frontend build; update both entries together if it differs.
+
+
+## 8. Owner/admin MFA enrollment at identity providers
+
+CampusForge currently does not issue or verify an application-level TOTP/WebAuthn challenge, and it cannot read whether Google, GitHub, or Discord MFA is enabled for the identity returned by OAuth. Therefore this is an operator-enforced release requirement, not an application-enforced guarantee.
+
+For every Google, GitHub, or Discord identity that can sign in to an owner/admin CampusForge account:
+
+1. Enable the provider's 2-step verification / MFA.
+2. Prefer a passkey or hardware security key, with an authenticator-app TOTP method as a recovery-capable alternative. Avoid relying on SMS as the only second factor.
+3. Generate and store the provider's recovery codes in a separate trusted password manager or offline recovery location. Never store them in CampusForge, Git, tickets, or chat.
+4. Sign out and test a fresh sign-in with the second factor before removing any previous recovery method.
+
+Official setup instructions:
+- Google: https://support.google.com/accounts/answer/185839
+- GitHub: https://docs.github.com/en/authentication/securing-your-account-with-two-factor-authentication-2fa
+- Discord: https://support.discord.com/hc/en-us/articles/219576828-Setting-up-Multi-Factor-Authentication
+
+Do not claim owner MFA is enforced by CampusForge until an application-level second-factor flow is implemented and tested. A provider's MFA is the current compensating control.
