@@ -252,7 +252,7 @@ The migration is additive and recorded as applied by the SQLx migration journal.
 - Final integrated `main` commit: `75e66f58736ea1faaf76908a8fe3b3d60d204ccd`.
 - [Post-merge CampusForge CI — run 46368137645](https://github.com/Sahaj-4-spec/campusforge-teams/actions/runs/46368137645): passed.
 - [Post-merge CampusForge Security — run 46368137618](https://github.com/Sahaj-4-spec/campusforge-teams/actions/runs/46368137618): passed.
-- Rust backend: 86 unit tests passed, 0 failed (85 in the main unit-test target and 1 migration/binary test; no ignored tests).
+- Rust backend: 86 Rust unit tests passed, 0 failed (85 in the main unit-test target and 1 migration/binary test; no ignored tests).
 - Frontend production build and static-host, Save Locker encryption, optimistic Kanban task-move, and command-search tests: passed.
 - Dependency audit and CodeQL JavaScript analysis: completed successfully.
 
