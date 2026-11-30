@@ -41,7 +41,7 @@ test("demo tasks reference valid boards and lists and include rolling deadlines"
     assert.ok(board, `task ${task.id} must reference a known board`);
     assert.ok(list, `task ${task.id} must reference a known list`);
     assert.equal(list.board_id, board.id, "task list must belong to its board");
-    assert.match(task.due_date, /^\\d{4}-\\d{2}-\\d{2}$/);
+    assert.match(task.due_date, /^\d{4}-\d{2}-\d{2}$/);
   }
 
   for (const assignee of data.task_assignees) {
