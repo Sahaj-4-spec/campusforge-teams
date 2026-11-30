@@ -186,30 +186,6 @@ export default function AuthScreen({ onAuthenticated, onTryDemo }) {
 
   return (
     <main className="auth-screen auth-screen-story">
-      {import.meta.env.VITE_CAMPUSFORGE_ENVIRONMENT === "preview" && (
-        <div
-          role="status"
-          style={{
-            background: "#f3f4f6",
-            border: "1px solid #d1d5db",
-            borderRadius: 8,
-            color: "#374151",
-            fontSize: 11,
-            fontWeight: 700,
-            left: "50%",
-            letterSpacing: "0.06em",
-            padding: "6px 10px",
-            position: "fixed",
-            top: 10,
-            transform: "translateX(-50%)",
-            zIndex: 1000,
-            whiteSpace: "nowrap"
-          }}
-        >
-          Preview environment · Test data only
-        </div>
-      )}
-
       <div className="auth-story-layout">
         <aside className="auth-story-panel" aria-label="CampusForge Teams workspace overview">
           <div className="auth-story-kicker">
