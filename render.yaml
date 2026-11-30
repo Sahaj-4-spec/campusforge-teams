@@ -82,6 +82,22 @@ services:
     buildCommand: npm --prefix client install && npm --prefix client run build
     staticPublishPath: ./client/dist
     autoDeployTrigger: commit
+    headers:
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+      - path: /*
+        name: Permissions-Policy
+        value: camera=(), microphone=(), geolocation=()
+      - path: /*
+        name: Strict-Transport-Security
+        value: max-age=31536000; includeSubDomains
     envVars:
       - key: VITE_API_BASE_URL
         value: https://campusforge-api-test.onrender.com
