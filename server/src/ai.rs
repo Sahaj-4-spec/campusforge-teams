@@ -2304,6 +2304,96 @@ mod tests {
     use super::*;
 
     #[test]
+    fn deterministic_preview_mode_is_preview_only_and_never_overrides_provider_flag() {
+        assert!(preview_mode_is_permitted(Some("preview"), true, false));
+        assert!(preview_mode_is_permitted(Some("PREVIEW"), true, false));
+        assert!(!preview_mode_is_permitted(Some("production"), true, false));
+        assert!(!preview_mode_is_permitted(Some("development"), true, false));
+        assert!(!preview_mode_is_permitted(Some("preview"), false, false));
+        assert!(!preview_mode_is_permitted(Some("preview"), true, true));
+        assert!(!preview_mode_is_permitted(None, true, false));
+    }
+
+    #[test]
+    fn deterministic_preview_task_plan_is_validated_and_only_references_authorized_tasks() {
+        let context = json!({
+            "boards": [{"reference":"B1","name":"Launch project"}],
+            "tasks": [{
+                "reference":"T1",
+                "board":"Launch project",
+                "list":"To do",
+                "title":"Finish launch checklist",
+                "description":"Review outstanding launch work",
+                "priority":"high",
+                "due_at":"2026-01-01T00:00:00Z"
+            }]
+        });
+        let sources = vec![
+            AssistantSource {
+                reference: "B1".to_string(),
+                kind: "board",
+                label: "Launch project".to_string(),
+                resource_id: Uuid::new_v4(),
+            },
+            AssistantSource {
+                reference: "T1".to_string(),
+                kind: "task",
+                label: "Finish launch checklist".to_string(),
+                resource_id: Uuid::new_v4(),
+            },
+        ];
+
+        let (answer, references) = deterministic_preview_answer(
+            AssistantMode::TaskBreakdown,
+            "Prepare the next steps",
+            &context,
+            &sources,
+        ).expect("preview task plan should be generated");
+
+        let parsed = serde_json::from_str::<Value>(&answer).expect("proposal must be JSON");
+        assert!(parsed["summary"].as_str().unwrap().contains("deterministic"));
+        assert_eq!(parsed["tasks"].as_array().unwrap().len(), 1);
+        assert!(parsed["tasks"][0]["title"].as_str().unwrap().contains("Follow up"));
+        assert_eq!(parsed["tasks"][0]["source_refs"][0], "T1");
+        assert_eq!(references, Some(vec!["T1".to_string()]));
+    }
+
+    #[test]
+    fn deterministic_preview_supports_all_seven_modes_without_provider_usage() {
+        let context = json!({
+            "boards": [{"reference":"B1","name":"Launch project"}],
+            "tasks": [{"reference":"T1","board":"Launch project","list":"To do","title":"Prepare release","priority":"medium","due_at":null}],
+            "meeting_notes": [{"reference":"M1","title":"Planning","project":"Launch project","meeting_at":null,"agenda":"Release","notes":"Confirm launch date","action_items":"Prepare checklist","structured_action_items":[]}],
+            "shared_messages": [{"reference":"C1","project":"Launch project","message":"We should confirm the launch date"}],
+            "files": [{"reference":"F1","project":"Launch project","name":"notes.md","content":"Release checklist"}]
+        });
+        let sources = vec![
+            AssistantSource { reference: "B1".to_string(), kind: "board", label: "Launch project".to_string(), resource_id: Uuid::new_v4() },
+            AssistantSource { reference: "T1".to_string(), kind: "task", label: "Prepare release".to_string(), resource_id: Uuid::new_v4() },
+            AssistantSource { reference: "M1".to_string(), kind: "meeting_note", label: "Planning".to_string(), resource_id: Uuid::new_v4() },
+            AssistantSource { reference: "C1".to_string(), kind: "chat_message", label: "Launch discussion".to_string(), resource_id: Uuid::new_v4() },
+            AssistantSource { reference: "F1".to_string(), kind: "file", label: "notes.md".to_string(), resource_id: Uuid::new_v4() },
+        ];
+        let modes = [
+            AssistantMode::Ask,
+            AssistantMode::Summary,
+            AssistantMode::TaskBreakdown,
+            AssistantMode::RiskReview,
+            AssistantMode::MeetingSummary,
+            AssistantMode::ChatSummary,
+            AssistantMode::FileSummary,
+        ];
+        for mode in modes {
+            let (answer, _) = deterministic_preview_answer(mode, "Test prompt", &context, &sources)
+                .expect("every assistant mode should return a safe preview response");
+            assert!(!answer.trim().is_empty(), "mode {} returned an empty answer", mode.as_str());
+            if !matches!(mode, AssistantMode::TaskBreakdown) {
+                assert!(answer.contains("LOCAL PREVIEW"), "mode {} must identify the deterministic preview", mode.as_str());
+            }
+        }
+    }
+
+    #[test]
     fn normalized_provider_host_accepts_bracketed_ipv6() {
         assert_eq!(normalized_provider_host("[::1]"), "::1");
         assert_eq!(normalized_provider_host("api.example.com"), "api.example.com");
