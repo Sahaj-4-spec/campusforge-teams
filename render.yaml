@@ -26,7 +26,7 @@ services:
       - key: CAMPUSFORGE_AI_ENABLED
         value: "false"
       - key: CAMPUSFORGE_PROJECT_PULSE_ENABLED
-        value: "false"
+        value: "true"
       - key: GOOGLE_CLIENT_ID
         sync: false
       - key: GOOGLE_CLIENT_SECRET
@@ -105,9 +105,9 @@ services:
       - key: VITE_API_BASE_URL
         value: https://campusforge-api-test.onrender.com
       - key: VITE_CAMPUSFORGE_PROJECT_PULSE_ENABLED
-        value: "false"
+        value: "true"
       - key: VITE_CAMPUSFORGE_AI_ENABLED
-        value: "false"
+        value: "true"
     routes:
       - type: rewrite
         source: /*
