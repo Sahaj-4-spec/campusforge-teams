@@ -696,6 +696,63 @@ function AppSidebar({
   );
 }
 
+function WorkspaceLoadingSkeleton() {
+  return (
+    <main className="workspace-bootstrap" aria-busy="true" role="status">
+      <span className="workspace-bootstrap-sr-only">Opening your CampusForge workspace</span>
+      <aside className="workspace-bootstrap-sidebar" aria-hidden="true">
+        <div className="workspace-bootstrap-brand">
+          <img src="/campusforge-mark.svg" alt="" />
+          <span><strong>CampusForge</strong><small>TEAMS WORKSPACE</small></span>
+        </div>
+        <div className="workspace-bootstrap-switch">
+          <i className="workspace-bootstrap-shimmer" />
+          <span><i className="workspace-bootstrap-shimmer" /><i className="workspace-bootstrap-shimmer" /></span>
+        </div>
+        <span className="workspace-bootstrap-section-label">WORKSPACE</span>
+        <div className="workspace-bootstrap-nav">
+          {Array.from({ length: 8 }, (_, index) => (
+            <span key={index}><i className="workspace-bootstrap-shimmer" /><i className="workspace-bootstrap-shimmer" /></span>
+          ))}
+        </div>
+        <span className="workspace-bootstrap-section-label">YOUR PROJECTS</span>
+        <div className="workspace-bootstrap-projects">
+          {Array.from({ length: 3 }, (_, index) => <i key={index} className="workspace-bootstrap-shimmer" />)}
+        </div>
+        <div className="workspace-bootstrap-profile">
+          <i className="workspace-bootstrap-shimmer" />
+          <span><i className="workspace-bootstrap-shimmer" /><i className="workspace-bootstrap-shimmer" /></span>
+        </div>
+      </aside>
+      <section className="workspace-bootstrap-main" aria-hidden="true">
+        <header className="workspace-bootstrap-header">
+          <i className="workspace-bootstrap-shimmer" />
+          <div><i className="workspace-bootstrap-shimmer" /><i className="workspace-bootstrap-shimmer" /></div>
+        </header>
+        <div className="workspace-bootstrap-content">
+          <div className="workspace-bootstrap-heading">
+            <i className="workspace-bootstrap-shimmer" />
+            <i className="workspace-bootstrap-shimmer" />
+          </div>
+          <div className="workspace-bootstrap-metrics">
+            {Array.from({ length: 4 }, (_, index) => (
+              <article key={index}>
+                <i className="workspace-bootstrap-shimmer" />
+                <i className="workspace-bootstrap-shimmer" />
+                <i className="workspace-bootstrap-shimmer" />
+              </article>
+            ))}
+          </div>
+          <div className="workspace-bootstrap-panels">
+            <article><i className="workspace-bootstrap-shimmer" /><i className="workspace-bootstrap-shimmer" /><i className="workspace-bootstrap-shimmer" /><i className="workspace-bootstrap-shimmer" /></article>
+            <article><i className="workspace-bootstrap-shimmer" /><i className="workspace-bootstrap-shimmer" /><i className="workspace-bootstrap-shimmer" /><i className="workspace-bootstrap-shimmer" /></article>
+          </div>
+        </div>
+      </section>
+    </main>
+  );
+}
+
 export default function App() {
   const hasOAuthError = new URLSearchParams(window.location.search).has("oauth_error");
   const isPasswordRecoveryRoute = ["/forgot-password", "/reset-password"].includes(window.location.pathname);
@@ -724,7 +781,6 @@ export default function App() {
   const [realtimeVersion, setRealtimeVersion] = useState(0);
   const [realtimeConnected, setRealtimeConnected] = useState(false);
   const [demoMode, setDemoMode] = useState(false);
-  const [showColdStartNotice, setShowColdStartNotice] = useState(false);
   const workspaceGeneration = useRef(0);
 
   useEffect(() => {
@@ -770,9 +826,7 @@ export default function App() {
     let cancelled = false;
     const requestGeneration = workspaceGeneration.current;
     setLoading(true);
-    setShowColdStartNotice(false);
     setLoadError("");
-    const coldStartTimer = window.setTimeout(() => setShowColdStartNotice(true), 3000);
     const pendingInvite = new URLSearchParams(window.location.search).get("invite");
     const workspaceRequest = pendingInvite
       ? invitationApi.accept(pendingInvite).then(() => {
@@ -816,8 +870,6 @@ export default function App() {
         }
       })
       .finally(() => {
-        window.clearTimeout(coldStartTimer);
-        setShowColdStartNotice(false);
         if (!cancelled) setLoading(false);
       });
 
@@ -1511,18 +1563,9 @@ export default function App() {
     return <AuthScreen onAuthenticated={handleAuthenticated} onTryDemo={startDemo} />;
   }
 
-  if (loading) {
-    return (
-      <main className="auth-screen">
-        <section className="auth-card">
-          <p className="eyebrow">CAMPUSFORGE TEAMS</p>
-          <h1>Loading your workspace…</h1>
-          <p>Connecting to your account and retrieving your projects.</p>
-          {showColdStartNotice && <p className="cold-start-notice" role="status">The workspace service is waking up. The first connection can take a little longer; your request is still in progress.</p>}
-        </section>
-      </main>
-    );
-  }
+  // Keep the workspace shell in view during account bootstrap instead of
+  // replacing the entire app with a blocking centered loading page.
+  if (loading && !data) return <WorkspaceLoadingSkeleton />;
 
   if (!isAuthenticated) return <AuthScreen onAuthenticated={handleAuthenticated} onTryDemo={startDemo} />;
 
@@ -1565,6 +1608,7 @@ export default function App() {
         onSignOut={logout}
       />
       <div className="main-content">
+        {loading && <div className="workspace-inline-progress" role="status" aria-label="Updating workspace" />}
         {import.meta.env.VITE_CAMPUSFORGE_ENVIRONMENT === "preview" && (
           <div
             role="status"
