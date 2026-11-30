@@ -641,7 +641,7 @@ function AppSidebar({
         ))}
       </div>
       <div className="sidebar-bottom">
-        <button className={"nav-item" + (activeView === "Help" ? " active" : "")} type="button" onClick={() => onNavigate("Help")}><CircleHelp size={18} /><span>Help & support</span></button>
+        {!demoMode && <button className={"nav-item" + (activeView === "Help" ? " active" : "")} type="button" onClick={() => onNavigate("Help")}><CircleHelp size={18} /><span>Help & support</span></button>}
         {!demoMode && <button className={"nav-item" + (activeView === "Settings" ? " active" : "")} type="button" onClick={() => onNavigate("Settings")}><Settings size={18} /><span>Settings</span></button>}
         <div
           className="profile-menu-wrap"
@@ -1187,7 +1187,7 @@ export default function App() {
   }
 
   function navigate(view) {
-    if (demoMode && !["Overview", "Projects", "Activity", "Help"].includes(view)) return;
+    if (demoMode && !demoNavigationIds.has(view)) return;
     setActiveView(view);
     setSearch("");
     setMobileMenuOpen(false);
