@@ -32,7 +32,7 @@ export function createId() {
 }
 
 // The demo records mirror the PostgreSQL entities in docs/ARCHITECTURE.md.
-// They remain in localStorage until the authenticated API is implemented.
+// They are synthetic, browser-local sample data and never write to the API.
 export function createDemoData() {
   return {
     current_user_id: ids.currentUser,
@@ -186,7 +186,6 @@ export function createDemoData() {
         created_by: ids.currentUser,
         created_at: timestampDaysAgo(20, 9),
         updated_at: timestampDaysAgo(4, 16)
-      }
       },
       {
         id: "50000000-0000-4000-8000-000000000007",
