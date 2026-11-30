@@ -22,7 +22,7 @@ test("presentation demo is versioned and browser-local sample content", () => {
   assert.ok(data.task_assignees.length >= 8);
 
   for (const user of data.users) {
-    assert.match(user.email, /^[a-z]+@example\\.local$/);
+    assert.match(user.email, /^[a-z]+@example\.local$/);
   }
 });
 
