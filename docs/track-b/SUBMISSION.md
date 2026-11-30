@@ -163,7 +163,7 @@ Track B submission documentation and the reproducible acceptance script were mer
 - Final merge commit: `75e66f58736ea1faaf76908a8fe3b3d60d204ccd`.
 - [Post-merge CampusForge CI — run 46368137645](https://github.com/Sahaj-4-spec/campusforge-teams/actions/runs/46368137645): passed.
 - [Post-merge CampusForge Security — run 46368137618](https://github.com/Sahaj-4-spec/campusforge-teams/actions/runs/46368137618): passed.
-- Rust unit tests: 86 passed, zero failed.
+- Rust unit tests: 86 Rust unit tests passed, 0 failed.
 - Frontend build, static-host tests, Save Locker encryption tests, optimistic Kanban tests, command-search tests, dependency audit, and CodeQL: passed.
 - Submission report: [SUBMISSION.md](SUBMISSION.md).
 - Deterministic local suite: [scripts/track-b-acceptance.sh](../../scripts/track-b-acceptance.sh).
