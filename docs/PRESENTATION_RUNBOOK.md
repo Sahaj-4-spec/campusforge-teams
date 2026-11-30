@@ -11,7 +11,7 @@
 3. The app opens the synthetic **CampusForge Teams** board. The top banner says the content is sample data and changes stay in this browser.
 4. Use the theme button in the top bar to switch between light and dark mode.
 
-The demo uses synthetic people, tasks, dates, comments and activity. It does not sign in, call the API, or write sample records to PostgreSQL. Edits are saved only in the current browser's local storage. The demo is intended for a presentation, not for collaborating with real users.
+The demo uses synthetic people, tasks, rolling dates, comments and activity. Starting the demo does not create an account or post sample records to the API/PostgreSQL; the sign-in screen may still check whether OAuth providers are configured. Board, task, checklist, comment, activity and project interactions in demo mode are saved only in the current browser's local storage. Demo navigation hides the authenticated-only pages and controls. This mode is intended for a presentation, not for collaborating with real users.
 
 ## 2. Five-minute presentation path
 
@@ -48,7 +48,8 @@ Track B live AI must stay disabled until provider selection, privacy/retention/l
 
 - Use a desktop browser and test the public preview URL before the session.
 - Click **Explore the interactive demo** and verify both boards render.
-- Move a demo task, open a task detail, and change the theme once.
+- Use only Dashboard, Projects, My Tasks, Timeline, Help and the sample project boards while in demo mode; authenticated-only pages are intentionally hidden.
+- Move a demo task, open a task detail, update a checklist/comment, and change the theme once.
 - Do not enter real user data or credentials in the browser-local demo.
 - Keep this runbook open as the production-readiness disclosure.
 - If the preview API/OAuth is not configured, present the browser-local demo rather than asking an audience member to create an account.
