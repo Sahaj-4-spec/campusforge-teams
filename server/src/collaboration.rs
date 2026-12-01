@@ -1991,8 +1991,10 @@ async fn cleanup_orphaned_objects(state: &AppState) {
 
 pub async fn run_file_cleanup(state: AppState) {
     let mut ticker = interval(TokioDuration::from_secs(60));
+    ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     loop {
         ticker.tick().await;
+        let _maintenance_guard = state.maintenance_jobs.lock().await;
         cleanup_pending_files(&state).await;
         cleanup_orphaned_objects(&state).await;
     }
