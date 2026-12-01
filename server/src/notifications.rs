@@ -478,7 +478,10 @@ async fn send_one(
 }
 
 async fn deliver_batch(state: &AppState, client: &Client, api_key: &str, sender: &str) {
-    let jobs = claim_email_jobs(state).await;
+    let jobs = {
+        let _maintenance_guard = state.maintenance_jobs.lock().await;
+        claim_email_jobs(state).await
+    };
     for job in jobs {
         send_one(state, client, api_key, sender, &job).await;
     }
@@ -486,6 +489,7 @@ async fn deliver_batch(state: &AppState, client: &Client, api_key: &str, sender:
 
 pub async fn run_email_worker(state: AppState) {
     let mut ticker = interval(StdDuration::from_secs(20));
+    ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let client = match Client::builder()
         .timeout(StdDuration::from_secs(15))
         .user_agent("CampusForgeTeams/1.0")
