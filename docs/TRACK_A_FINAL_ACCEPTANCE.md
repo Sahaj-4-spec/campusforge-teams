@@ -3,8 +3,8 @@
 **Status date:** 1 December 2026  
 **Scope:** Track A collaboration product plus optional Track B AI assistant and human-approved task proposals.  
 **Integrated source commit:** `bced1af502303b86bfb17d0eabdac18ea2985dc1` (PR #41)  
-**Current main commit:** `2cccc978799f2339a9bc286f94829b0af68f7952` (PR #85; Track B provider runbook and mobile accessibility fixes).
-**Release status:** Track A/B application source, UI/UX, security hardening, presentation demo, provider integration runbook and mobile accessibility corrections are merged to `main`. The Render preview frontend and Rust API are deployed live on `2cccc97`. Production acceptance remains incomplete.
+**Application code release commit:** `2cccc978799f2339a9bc286f94829b0af68f7952` (PR #85; Track B provider runbook and mobile accessibility fixes).
+**Release status:** Track A/B application source, UI/UX, security hardening, presentation demo, provider integration runbook and mobile accessibility corrections are merged to `main`. Render has the static preview frontend and Rust preview API deployed live; the current application-code release is PR #85 (`2cccc97`). Documentation-only PR #86 refreshes the release record and does not change app behavior. Production acceptance remains incomplete.
 
 ## 1. What the candidate contains
 
@@ -89,9 +89,9 @@ JWTs issued before session migration 0015 do not contain `jti`; users will need 
 
 ## 5. Current release decision
 
-**Source integration:** Track A/B application source, security hardening, account recovery, invitations, UI/UX, themes, presentation readiness and Track B provider/accessibility follow-up PR #85 are merged to `main`. Current main is `2cccc978799f2339a9bc286f94829b0af68f7952`. PR #85 exact-head frontend build, Rust compilation/unit tests, dependency audit and CodeQL all passed.
-**Frontend preview:** Render confirms `campusforge-preview` is `live` on main commit `2cccc97`; the no-login interactive v2 demo is available at `https://campusforge-preview.onrender.com/`. Synthetic sample data remains browser-local and is not stored in PostgreSQL.  
-**Rust API preview:** Render confirms `campusforge-api-test` is `live` on main commit `2cccc97`. Startup logs verify the Neon preview DB, DML-only runtime role, disabled automatic migrations, private storage PUT/GET/DELETE check and server listening on port 10000. A public `/api/health` HTTP response and signed-in browser flow were not independently captured; treat those as remaining acceptance checks.  
+**Source integration:** Track A/B application source, security hardening, account recovery, invitations, UI/UX, themes, presentation readiness and Track B provider/accessibility follow-up PR #85 are merged to `main`. The current application-code release is `2cccc978799f2339a9bc286f94829b0af68f7952`. PR #85 exact-head frontend build, Rust compilation/unit tests, dependency audit and CodeQL all passed.
+**Frontend preview:** Render confirms `campusforge-preview` is `live`; the no-login interactive v2 demo is available at `https://campusforge-preview.onrender.com/`. Its application code is from PR #85 (`2cccc97`). Synthetic sample data remains browser-local and is not stored in PostgreSQL.  
+**Rust API preview:** Render confirms `campusforge-api-test` is `live`; its application code is from PR #85 (`2cccc97`). Startup logs verify the Neon preview DB, DML-only runtime role, disabled automatic migrations, private storage PUT/GET/DELETE check and server listening on port 10000. A public `/api/health` HTTP response and signed-in browser flow were not independently captured; treat those as remaining acceptance checks.  
 **Production database:** Neon `campusforge_app` has SQLx migrations 0001–0017 successful. The separate `campusforge_app_runtime` role has verified DML-only permissions; the production API has not been provisioned. Migration 0018 remains preview-only.  
 **Production Blueprint:** `CampusForge Production (isolated)` is registered against `main`/`render.production.yaml`, with auto-sync disabled and no resources created. Its initial plan failed because Render requires billing information for the private ClamAV and standard API services. No approval or paid deployment was performed.  
 **Backups:** A manual production snapshot was restored into an isolated branch and validated for schema/journal only. Core user/workspace/board/task tables in the restored dataset were empty; no populated-data restore or recurring snapshot schedule is configured.  
@@ -103,23 +103,23 @@ Do not describe the application as production-ready before each applicable gate 
 
 ## 6. 1 December 2026 verification addendum
 
-- **Current `main`:** `2cccc978799f2339a9bc286f94829b0af68f7952`.
+- **Application code release:** `2cccc978799f2339a9bc286f94829b0af68f7952` (PR #85).
 - **PR #83 validation:** the exact presentation code passed frontend build and demo-data tests, Rust backend compilation/unit tests, dependency audit and CodeQL before merge. Post-merge CampusForge CI run [46494153976](https://github.com/Sahaj-4-spec/campusforge-teams/actions/runs/46494153976) was still running when this addendum was prepared; Security run [46494153941](https://github.com/Sahaj-4-spec/campusforge-teams/actions/runs/46494153941) completed successfully.
-- **Preview frontend:** Render reports v2 static preview deployment `dep-dc6sp0k0916s73fp4pg0` live on commit `e5a8289`; build log reports Vite build success and `Your site is live`. The public URL is `https://campusforge-preview.onrender.com/`.
+- **Preview frontend:** Render reports the v2 static preview deployment live; Vite built 1,619 modules successfully for application release `2cccc97`. The public URL is `https://campusforge-preview.onrender.com/`.
 - **Neon journal check:** the default-branch `campusforge_app` database has successful migrations 0001–0017; the isolated preview `campusforge_release_preview` database has successful migrations 0001–0018. Migration 0018 remains preview-only.
 - **Runtime database access:** `campusforge_app_runtime` and `campusforge_release_runtime` no longer have SELECT/INSERT/UPDATE/DELETE/TRUNCATE rights on `public._sqlx_migrations`. They retain application-task SELECT/UPDATE and lack schema CREATE. Migration work must use the separate protected migration credential.
 - **Snapshot/restore:** Neon still reports no recurring snapshot schedule. The existing 28 November manual snapshot/restore drill verifies schema and journal only, not populated data. The default Neon branch remains unprotected.
 - **GitHub branch protection:** no repository rulesets are present. The connected GitHub integration cannot administer branch-protection settings; owner-side setup remains required.
-- **Presentation path:** PR #83 demo and PR #85 Track B/accessibility work are merged. Render frontend and API deployments are `live` on `2cccc97`. The v2 browser-local demo remains available through **Explore the interactive demo**. Track B includes the generic OpenAI-compatible provider runbook, deterministic provider-free preview simulator, Project Pulse and human-approved proposals; live provider calls remain disabled.
+- **Presentation path:** PR #83 demo and PR #85 Track B/accessibility work are merged. Render frontend and API deployments are `live`; the deployed application-code release is `2cccc97`. The v2 browser-local demo remains available through **Explore the interactive demo**. Track B includes the generic OpenAI-compatible provider runbook, deterministic provider-free preview simulator, Project Pulse and human-approved proposals; live provider calls remain disabled.
 - **Production acceptance:** still **not complete**. A production API/static site, private production ClamAV scanner, production OAuth/Resend/storage secrets, migration 0018, recurring backups/PITR, populated-data restore evidence, custom domain, WAF/monitoring and two-account/browser/mobile/accessibility acceptance remain outstanding. Do not call the preview a production launch.
 
 
 ## 7. Final Track A/B verification — 1 December 2026
 
-- **Latest merge:** PR #85 merged as `2cccc978799f2339a9bc286f94829b0af68f7952`.
+- **Latest application merge:** PR #85 merged as `2cccc978799f2339a9bc286f94829b0af68f7952`; PR #86 is documentation-only.
 - **Exact-head validation:** PR #85 frontend build/demo regression tests, Rust backend check/unit tests, dependency vulnerability audit and CodeQL completed successfully.
-- **Render frontend:** static preview deployment from `2cccc97` is live; Vite built 1,619 modules successfully.
-- **Render API:** Rust preview deployment from `2cccc97` is live. Startup confirms Neon `campusforge_release_preview` on `campusforge_release_runtime`, no automatic migrations, private object-storage PUT/GET/DELETE verification, and the API listening on `0.0.0.0:10000`. The external checker could not retrieve `/api/health`, and no request sample was present in Render metrics; run a browser-side health/API check before sign-in acceptance.
+- **Render frontend:** The static preview is deployed live. Its Vite bundle includes the PR #85 application changes; the subsequent PR #86 documentation-only sync does not alter the frontend behavior.
+- **Render API:** The Rust preview service is deployed live. Startup confirms Neon `campusforge_release_preview` on `campusforge_release_runtime`, no automatic migrations, private object-storage PUT/GET/DELETE verification, and the API listening on `0.0.0.0:10000`. The external checker could not retrieve `/api/health`, and no request sample was present in Render metrics; run a browser-side health/API check before sign-in acceptance.
 - **Track B provider readiness:** generic OpenAI-compatible Chat Completions integration contract and server-side setup runbook are now in `docs/track-b/OPENAI_COMPATIBLE_PROVIDER_SETUP.md`. No vendor, endpoint, model or key has been selected/configured. `CAMPUSFORGE_AI_ENABLED=false` remains authoritative; daily request ceilings are 5/user and 25/workspace. No provider spend has been activated.
 - **Track B functionality boundary:** deterministic provider-free preview modes and Project Pulse are implemented; task proposals require human approval. Live model quality, provider egress, retention, DPA, hard dollar spending cap and real-provider fault-injection remain pending.
 - **Accessibility follow-up:** PR #85 fixes the mobile navigation focus trap on session loss, drawer/command-palette focus conflict, and drawer state on desktop breakpoint changes.
