@@ -442,15 +442,16 @@ pub(crate) async fn persist_session(
     Ok(())
 }
 
-pub(crate) async fn run_session_cleanup(db: PgPool) {
+pub(crate) async fn run_session_cleanup(state: crate::state::AppState) {
     loop {
         tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
+        let _maintenance_guard = state.maintenance_jobs.lock().await;
         if let Err(error) = sqlx::query(
             "DELETE FROM auth_sessions
              WHERE expires_at < NOW() - INTERVAL '7 days'
                 OR revoked_at < NOW() - INTERVAL '7 days'",
         )
-        .execute(&db)
+        .execute(&state.db)
         .await
         {
             tracing::warn!(%error, "Could not clean expired authentication sessions");
@@ -460,7 +461,7 @@ pub(crate) async fn run_session_cleanup(db: PgPool) {
              WHERE expires_at < NOW() - INTERVAL '1 day'
                 OR used_at < NOW() - INTERVAL '1 day'",
         )
-        .execute(&db)
+        .execute(&state.db)
         .await
         {
             tracing::warn!(%error, "Could not clean expired password reset tokens");

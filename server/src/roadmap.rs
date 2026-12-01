@@ -1063,14 +1063,19 @@ async fn cleanup_stale_storage_reservations(state: &AppState) {
 }
 
 pub async fn run_roadmap_jobs(state: AppState) {
-    if let Err(error)=capture_daily_analytics(&state).await {
-        tracing::error!(%error,"Could not capture initial workspace analytics snapshot");
+    {
+        let _maintenance_guard = state.maintenance_jobs.lock().await;
+        if let Err(error)=capture_daily_analytics(&state).await {
+            tracing::error!(%error,"Could not capture initial workspace analytics snapshot");
+        }
     }
     let mut tick=interval(TokioDuration::from_secs(60));
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut last_snapshot=Utc::now()-chrono::Duration::minutes(15);
     let mut last_reservation_cleanup=Utc::now();
     loop {
         tick.tick().await;
+        let _maintenance_guard = state.maintenance_jobs.lock().await;
         process_calendar_reminders(&state).await;
         let now=Utc::now();
         if now-last_snapshot >= chrono::Duration::minutes(15) {

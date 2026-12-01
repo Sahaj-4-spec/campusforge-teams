@@ -845,8 +845,10 @@ async fn process_deadline_notifications(state:&AppState){
 
 pub async fn run_background_jobs(state:AppState){
     let mut ticker=interval(TokioDuration::from_secs(60));
+    ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     loop{
         ticker.tick().await;
+        let _maintenance_guard = state.maintenance_jobs.lock().await;
         process_recurrences(&state).await;
         process_deadline_notifications(&state).await;
     }
