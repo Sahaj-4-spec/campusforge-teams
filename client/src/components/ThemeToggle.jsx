@@ -21,7 +21,7 @@ export default function ThemeToggle({ floating = false }) {
     document.documentElement.dataset.theme = theme;
     document.querySelector('meta[name="theme-color"]')?.setAttribute(
       "content",
-      isDark ? "#171625" : "#f7f7fb"
+      isDark ? "#141e2b" : "#f7f7fb"
     );
     try {
       window.localStorage.setItem(STORAGE_KEY, theme);
