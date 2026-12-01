@@ -2,7 +2,7 @@
 
 **Status:** Integrated into `main` — read-only assistant, Project Pulse, and human-approved proposals merged; AI remains disabled by default  
 **Repository:** `Sahaj-4-spec/campusforge-teams`  
-**Merged commit:** `bced1af502303b86bfb17d0eabdac18ea2985dc1` (PR #41)  
+**Foundational integration commit:** `bced1af502303b86bfb17d0eabdac18ea2985dc1` (PR #41)  
 **Current branch:** `main`  
 **Track A relationship:** Session-revocation hardening and Track B capabilities are included in the same integrated release; production acceptance gates remain in force.
 
@@ -16,7 +16,7 @@ Track A deliberately delivered the non-AI CampusForge Teams product. Track B beg
 - Task breakdown and subtask proposals.
 - Explanations of blockers, overdue work, workload patterns, and project progress.
 
-This file establishes the initial product and engineering boundary. The read-only assistant slice, Project Pulse and human-approved proposal workflow are merged into `main`. The isolated preview can additionally run a deterministic, provider-free assistant simulator; it is not a generative model. The live OpenAI-compatible provider remains disabled until an endpoint, model, credential, privacy review and hard spend cap are approved.
+This file establishes the initial product and engineering boundary. The read-only assistant slice, Project Pulse and human-approved proposal workflow are merged into `main`. The isolated preview can additionally run a deterministic, provider-free assistant simulator; it is not a generative model. The live OpenAI-compatible provider remains disabled until an endpoint, model, credential, privacy review and hard spend cap are approved. The generic provider integration runbook was merged in PR #85 (main commit `2cccc97`); it documents the exact Chat Completions contract and server-only setup without selecting a vendor or exposing credentials.
 
 ## 2. Initial product principles
 
