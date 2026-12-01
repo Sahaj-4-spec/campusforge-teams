@@ -54,6 +54,8 @@ Record the tester, test account roles, commit SHA, date, test evidence, and pass
 
 ## 3. Provider and privacy activation gates
 
+The proposed integration target is a generic OpenAI-compatible Chat Completions endpoint; this does not select or approve a vendor. See the [provider integration runbook](OPENAI_COMPATIBLE_PROVIDER_SETUP.md) for the exact wire contract, server-side preview configuration, data-handling review, and staged test procedure.
+
 Before enabling `CAMPUSFORGE_AI_ENABLED=true`, an operator must make and record these decisions:
 
 1. Select a provider/model and confirm its supported OpenAI-compatible endpoint.
