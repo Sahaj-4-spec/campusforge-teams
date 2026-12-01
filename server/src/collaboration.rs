@@ -1818,35 +1818,43 @@ struct PendingFileDeletion {
 /// before making remote object-storage calls. If this process exits, the lease
 /// expires and another worker can safely retry the idempotent delete.
 async fn cleanup_pending_files(state: &AppState) {
-    let rows = match sqlx::query_as::<_, PendingFileDeletion>(
-        "WITH due AS (
-             SELECT id
-               FROM workspace_files
-              WHERE is_deleting=TRUE AND delete_after <= NOW()
-              ORDER BY delete_after, created_at
-              LIMIT 10
-              FOR UPDATE SKIP LOCKED
-         )
-         UPDATE workspace_files AS files
-            SET delete_after = NOW() + INTERVAL '2 minutes'
-           FROM due
-          WHERE files.id = due.id
-         RETURNING files.id, files.workspace_id, files.original_name,
-                   files.size_bytes, files.storage_key,
-                   files.delete_attempts AS attempts",
-    )
-    .fetch_all(&state.db)
-    .await {
-        Ok(rows) => rows,
-        Err(error) => {
-            tracing::error!(%error, "Could not claim pending file deletions");
-            return;
+    // Claim a bounded batch atomically, then release the gate and connection
+    // before making remote object-storage calls.
+    let rows = {
+        let _maintenance_guard = state.maintenance_jobs.lock().await;
+        match sqlx::query_as::<_, PendingFileDeletion>(
+            "WITH due AS (
+                 SELECT id
+                   FROM workspace_files
+                  WHERE is_deleting=TRUE AND delete_after <= NOW()
+                  ORDER BY delete_after, created_at
+                  LIMIT 10
+                  FOR UPDATE SKIP LOCKED
+             )
+             UPDATE workspace_files AS files
+                SET delete_after = NOW() + INTERVAL '2 minutes'
+               FROM due
+              WHERE files.id = due.id
+             RETURNING files.id, files.workspace_id, files.original_name,
+                       files.size_bytes, files.storage_key,
+                       files.delete_attempts AS attempts",
+        )
+        .fetch_all(&state.db)
+        .await {
+            Ok(rows) => rows,
+            Err(error) => {
+                tracing::error!(%error, "Could not claim pending file deletions");
+                return;
+            }
         }
     };
 
     for row in rows {
         match state.storage.delete(&row.storage_key).await {
             Ok(()) => {
+                // The object-store call has completed; take a connection only
+                // for the short metadata/audit transaction.
+                let maintenance_guard = state.maintenance_jobs.lock().await;
                 let mut transaction = match state.db.begin().await {
                     Ok(transaction) => transaction,
                     Err(error) => {
@@ -1886,31 +1894,35 @@ async fn cleanup_pending_files(state: &AppState) {
                     Ok::<Option<Uuid>, sqlx::Error>(workspace_id)
                 }.await;
 
-                match result {
+                let workspace_id = match result {
                     Ok(workspace_id) => match transaction.commit().await {
-                        Ok(()) => {
-                            if let Some(workspace_id) = workspace_id {
-                                state.publish_workspace_event(
-                                    workspace_id,
-                                    None,
-                                    "file_deleted",
-                                    "completed workspace file deletion",
-                                );
-                            }
-                        }
+                        Ok(()) => workspace_id,
                         Err(error) => {
                             tracing::error!(%error, file_id=%row.id, "Could not commit completed file deletion");
+                            None
                         }
                     },
                     Err(error) => {
                         let _ = transaction.rollback().await;
                         tracing::error!(%error, file_id=%row.id, "Could not record completed file deletion");
+                        None
                     }
+                };
+                drop(maintenance_guard);
+
+                if let Some(workspace_id) = workspace_id {
+                    state.publish_workspace_event(
+                        workspace_id,
+                        None,
+                        "file_deleted",
+                        "completed workspace file deletion",
+                    );
                 }
             }
             Err(error) => {
                 let backoff_seconds =
                     (60_i64 * 2_i64.pow(row.attempts.clamp(0, 6) as u32)).min(3600);
+                let _maintenance_guard = state.maintenance_jobs.lock().await;
                 if let Err(update_error) = sqlx::query(
                     "UPDATE workspace_files
                         SET delete_attempts=delete_attempts+1,
@@ -1937,37 +1949,41 @@ struct PendingObjectDeletion {
 }
 
 /// Object keys are copied into this outbox by a DELETE trigger on workspace_files.
-/// Claim rows atomically with a retry lease, and never keep a DB transaction open
-/// while waiting for remote object storage. Repeated deletes are idempotent.
+/// Claim rows atomically with a retry lease; do not hold the DB gate or a DB
+/// connection while waiting for remote object storage.
 async fn cleanup_orphaned_objects(state: &AppState) {
-    let rows = match sqlx::query_as::<_, PendingObjectDeletion>(
-        "WITH due AS (
-             SELECT storage_key
-               FROM object_deletion_outbox
-              WHERE next_attempt_at <= NOW()
-              ORDER BY next_attempt_at, created_at
-              LIMIT 20
-              FOR UPDATE SKIP LOCKED
-         )
-         UPDATE object_deletion_outbox AS jobs
-            SET next_attempt_at = NOW() + INTERVAL '2 minutes',
-                updated_at = NOW()
-           FROM due
-          WHERE jobs.storage_key = due.storage_key
-         RETURNING jobs.storage_key, jobs.attempts",
-    )
-    .fetch_all(&state.db)
-    .await {
-        Ok(rows) => rows,
-        Err(error) => {
-            tracing::error!(%error, "Could not claim orphaned-object cleanup jobs");
-            return;
+    let rows = {
+        let _maintenance_guard = state.maintenance_jobs.lock().await;
+        match sqlx::query_as::<_, PendingObjectDeletion>(
+            "WITH due AS (
+                 SELECT storage_key
+                   FROM object_deletion_outbox
+                  WHERE next_attempt_at <= NOW()
+                  ORDER BY next_attempt_at, created_at
+                  LIMIT 20
+                  FOR UPDATE SKIP LOCKED
+             )
+             UPDATE object_deletion_outbox AS jobs
+                SET next_attempt_at = NOW() + INTERVAL '2 minutes',
+                    updated_at = NOW()
+               FROM due
+              WHERE jobs.storage_key = due.storage_key
+             RETURNING jobs.storage_key, jobs.attempts",
+        )
+        .fetch_all(&state.db)
+        .await {
+            Ok(rows) => rows,
+            Err(error) => {
+                tracing::error!(%error, "Could not claim orphaned-object cleanup jobs");
+                return;
+            }
         }
     };
 
     for row in rows {
         match state.storage.delete(&row.storage_key).await {
             Ok(()) => {
+                let _maintenance_guard = state.maintenance_jobs.lock().await;
                 if let Err(error) = sqlx::query(
                     "DELETE FROM object_deletion_outbox WHERE storage_key=$1",
                 )
@@ -1980,6 +1996,7 @@ async fn cleanup_orphaned_objects(state: &AppState) {
             Err(error) => {
                 let backoff_seconds =
                     (60_i64 * 2_i64.pow(row.attempts.clamp(0, 8) as u32)).min(21600);
+                let _maintenance_guard = state.maintenance_jobs.lock().await;
                 if let Err(update_error) = sqlx::query(
                     "UPDATE object_deletion_outbox
                         SET attempts=attempts+1,
@@ -2005,7 +2022,6 @@ pub async fn run_file_cleanup(state: AppState) {
     ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     loop {
         ticker.tick().await;
-        let _maintenance_guard = state.maintenance_jobs.lock().await;
         cleanup_pending_files(&state).await;
         cleanup_orphaned_objects(&state).await;
     }
