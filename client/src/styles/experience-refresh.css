@@ -2387,3 +2387,408 @@ dialog.feature-modal {
 :root[data-theme="dark"] .sidebar-project.selected {
   color: #e1dcff;
 }
+
+/* Dark theme color correction — one slate surface scale with accessible contrast. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ink: #F4F6FB;
+  --text-primary: #F4F6FB;
+  --muted: #AAB8CA;
+  --text-secondary: #C2CCDA;
+  --text-muted: #AAB8CA;
+  --line: #354457;
+  --border-subtle: #3B4A5E;
+  --surface: #202B3A;
+  --bg-card: #29374A;
+  --canvas: #141E2B;
+  --bg-canvas: #141E2B;
+  --bg-column: #1D2938;
+  --purple: #AA9BFF;
+  --purple-dark: #C2B8FF;
+  --purple-soft: #352F5B;
+  --accent-purple: #AA9BFF;
+  --accent-lime: #B6E642;
+  --shadow: 0 12px 32px rgba(0, 0, 0, .24);
+  --shadow-card: 0 2px 10px rgba(0, 0, 0, .2);
+  --shadow-card-hover: 0 10px 24px rgba(0, 0, 0, .3);
+}
+
+:root[data-theme="dark"] body {
+  color: var(--ink);
+  background:
+    radial-gradient(circle at 92% 0%, rgba(170, 155, 255, .075), transparent 30rem),
+    var(--bg-canvas);
+}
+
+:root[data-theme="dark"] .sidebar,
+:root[data-theme="dark"] .topbar {
+  color: var(--text-primary);
+  border-color: var(--line);
+  background: rgba(27, 38, 53, .96);
+  box-shadow: 0 3px 18px rgba(0, 0, 0, .16);
+}
+
+:root[data-theme="dark"] .main-content,
+:root[data-theme="dark"] .page-content,
+:root[data-theme="dark"] .page-stack,
+:root[data-theme="dark"] .app-shell {
+  color: var(--text-primary);
+  background-color: transparent;
+}
+
+:root[data-theme="dark"] .surface-panel,
+:root[data-theme="dark"] .metric-card,
+:root[data-theme="dark"] .project-large-card,
+:root[data-theme="dark"] .ref-panel,
+:root[data-theme="dark"] .ref-stat-card,
+:root[data-theme="dark"] .help-quickstep,
+:root[data-theme="dark"] .settings-panel,
+:root[data-theme="dark"] .activity-page-panel,
+:root[data-theme="dark"] .mobile-nav-card,
+:root[data-theme="dark"] .task-table-panel,
+:root[data-theme="dark"] .team-panel,
+:root[data-theme="dark"] .feature-note-card,
+:root[data-theme="dark"] .feature-analytics-summary > div {
+  color: var(--text-primary);
+  border-color: var(--line);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+:root[data-theme="dark"] .board-column,
+:root[data-theme="dark"] .feature-calendar-day {
+  color: var(--text-primary);
+  border-color: var(--line);
+  background: var(--bg-column);
+}
+
+:root[data-theme="dark"] .task-card,
+:root[data-theme="dark"] .column-empty,
+:root[data-theme="dark"] .feature-chat-message,
+:root[data-theme="dark"] .feature-file-picker {
+  color: var(--text-primary);
+  border-color: var(--border-subtle);
+  background: var(--bg-card);
+  box-shadow: var(--shadow-card);
+}
+
+:root[data-theme="dark"] .workspace-switcher,
+:root[data-theme="dark"] .search-box,
+:root[data-theme="dark"] .command-search-trigger,
+:root[data-theme="dark"] .mobile-workspace-select select,
+:root[data-theme="dark"] .feature-chat-composer,
+:root[data-theme="dark"] .feature-note-form,
+:root[data-theme="dark"] .feature-collab-toolbar select {
+  color: var(--text-primary);
+  border-color: var(--border-subtle);
+  background: #1B2736;
+  box-shadow: none;
+}
+
+:root[data-theme="dark"] input:not([type="checkbox"]):not([type="radio"]),
+:root[data-theme="dark"] textarea,
+:root[data-theme="dark"] select,
+:root[data-theme="dark"] .auth-input-wrap {
+  color: var(--text-primary);
+  border-color: var(--border-subtle);
+  background: #1B2736;
+}
+
+:root[data-theme="dark"] input::placeholder,
+:root[data-theme="dark"] textarea::placeholder,
+:root[data-theme="dark"] select:invalid {
+  color: #A5B2C4;
+  opacity: 1;
+}
+
+:root[data-theme="dark"] input:focus,
+:root[data-theme="dark"] textarea:focus,
+:root[data-theme="dark"] select:focus,
+:root[data-theme="dark"] .auth-input-wrap:focus-within {
+  border-color: var(--purple);
+  outline-color: var(--purple);
+  box-shadow: 0 0 0 3px rgba(170, 155, 255, .2);
+}
+
+:root[data-theme="dark"] .brand-name,
+:root[data-theme="dark"] .workspace-switcher strong,
+:root[data-theme="dark"] .breadcrumbs strong,
+:root[data-theme="dark"] .section-heading h2,
+:root[data-theme="dark"] .page-title-row h1,
+:root[data-theme="dark"] .board-page-heading h1,
+:root[data-theme="dark"] .team-panel-heading h2,
+:root[data-theme="dark"] .project-large-card h2,
+:root[data-theme="dark"] .dialog-header h2,
+:root[data-theme="dark"] .help-panel h2,
+:root[data-theme="dark"] .metric-value,
+:root[data-theme="dark"] .project-summary-main strong,
+:root[data-theme="dark"] .upcoming-task strong,
+:root[data-theme="dark"] .profile-copy strong,
+:root[data-theme="dark"] .mobile-nav-heading,
+:root[data-theme="dark"] .auth-intro h1,
+:root[data-theme="dark"] .column-title-wrap h3,
+:root[data-theme="dark"] .task-title-button,
+:root[data-theme="dark"] .feature-chat-meta strong,
+:root[data-theme="dark"] .feature-note-list h3,
+:root[data-theme="dark"] .feature-note-form h3,
+:root[data-theme="dark"] .feature-note-card-head strong,
+:root[data-theme="dark"] .feature-file-copy strong {
+  color: #F4F6FB;
+}
+
+:root[data-theme="dark"] .brand-name small,
+:root[data-theme="dark"] .workspace-switcher small,
+:root[data-theme="dark"] .sidebar-section-label,
+:root[data-theme="dark"] .breadcrumbs,
+:root[data-theme="dark"] .profile-copy small,
+:root[data-theme="dark"] .metric-note,
+:root[data-theme="dark"] .metric-label,
+:root[data-theme="dark"] .project-summary-main small,
+:root[data-theme="dark"] .upcoming-task small,
+:root[data-theme="dark"] .page-subtitle,
+:root[data-theme="dark"] .muted-copy,
+:root[data-theme="dark"] .activity-copy p,
+:root[data-theme="dark"] .activity-copy time,
+:root[data-theme="dark"] .board-description,
+:root[data-theme="dark"] .board-members-label,
+:root[data-theme="dark"] .feature-chat-meta time,
+:root[data-theme="dark"] .feature-note-card-head small,
+:root[data-theme="dark"] .feature-file-copy small,
+:root[data-theme="dark"] .feature-file-picker small,
+:root[data-theme="dark"] .task-description,
+:root[data-theme="dark"] .task-date {
+  color: #B8C4D4;
+}
+
+:root[data-theme="dark"] .nav-item,
+:root[data-theme="dark"] .sidebar-project,
+:root[data-theme="dark"] .mobile-nav-list .nav-item,
+:root[data-theme="dark"] .mobile-workspace-select,
+:root[data-theme="dark"] .mobile-nav-heading button,
+:root[data-theme="dark"] .topbar-profile-button {
+  color: #C4CDDA;
+}
+
+:root[data-theme="dark"] .nav-item:hover,
+:root[data-theme="dark"] .sidebar-project:hover,
+:root[data-theme="dark"] .icon-button:hover,
+:root[data-theme="dark"] .command-search-trigger:hover {
+  color: #D8D0FF;
+  border-color: #5A5681;
+  background: #2A3047;
+}
+
+:root[data-theme="dark"] .nav-item.active,
+:root[data-theme="dark"] .sidebar-project.selected {
+  color: #E6E0FF;
+  background: #373252;
+  box-shadow: inset 0 0 0 1px rgba(170, 155, 255, .22);
+}
+
+:root[data-theme="dark"] .secondary-button,
+:root[data-theme="dark"] .icon-button,
+:root[data-theme="dark"] .topbar-profile-button,
+:root[data-theme="dark"] .mobile-nav-heading button,
+:root[data-theme="dark"] .mobile-menu-button,
+:root[data-theme="dark"] .filter-chip {
+  color: #D6DEEA;
+  border-color: var(--border-subtle);
+  background: #273447;
+}
+
+:root[data-theme="dark"] .secondary-button:hover,
+:root[data-theme="dark"] .mobile-nav-heading button:hover,
+:root[data-theme="dark"] .filter-chip:hover {
+  color: #FFFFFF;
+  border-color: #6A619A;
+  background: #334057;
+}
+
+:root[data-theme="dark"] .filter-chip.selected,
+:root[data-theme="dark"] .status-pill,
+:root[data-theme="dark"] .column-count {
+  color: #DED8FF;
+  border-color: #5A5288;
+  background: #39345D;
+}
+
+:root[data-theme="dark"] .project-summary-card,
+:root[data-theme="dark"] .upcoming-task,
+:root[data-theme="dark"] .activity-item,
+:root[data-theme="dark"] .settings-row,
+:root[data-theme="dark"] .task-row,
+:root[data-theme="dark"] .table-row,
+:root[data-theme="dark"] .task-table-row,
+:root[data-theme="dark"] .feature-file-row,
+:root[data-theme="dark"] .feature-collab-toolbar {
+  border-color: var(--line);
+}
+
+:root[data-theme="dark"] .project-summary-card:hover,
+:root[data-theme="dark"] .upcoming-task:hover,
+:root[data-theme="dark"] .task-table-row:hover {
+  background: #29374A;
+}
+
+:root[data-theme="dark"] .welcome-panel {
+  border-color: #514B78;
+  background:
+    radial-gradient(circle at 82% 24%, rgba(170, 155, 255, .2), transparent 25%),
+    linear-gradient(112deg, #252B40 0%, #252D40 56%, #22332F 100%);
+}
+
+:root[data-theme="dark"] .welcome-panel h1,
+:root[data-theme="dark"] .welcome-panel p:not(.eyebrow),
+:root[data-theme="dark"] .project-large-card p,
+:root[data-theme="dark"] .activity-copy p,
+:root[data-theme="dark"] .activity-copy strong {
+  color: #EDF0F7;
+}
+
+:root[data-theme="dark"] .board-column-over {
+  border-color: #8B7FE0;
+  background: #30334B;
+}
+
+:root[data-theme="dark"] .task-card-footer {
+  border-top-color: var(--line);
+}
+
+:root[data-theme="dark"] .task-card:hover {
+  border-color: #7168A7;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, .26);
+}
+
+:root[data-theme="dark"] .auth-screen,
+:root[data-theme="dark"] .auth-screen:not(.auth-screen-split) {
+  color: var(--text-primary);
+  background:
+    radial-gradient(circle at 12% 12%, rgba(170, 155, 255, .12), transparent 36%),
+    var(--bg-canvas);
+}
+
+:root[data-theme="dark"] .auth-screen-story .auth-card-story,
+:root[data-theme="dark"] .auth-card,
+:root[data-theme="dark"] .dialog-card,
+:root[data-theme="dark"] .task-drawer,
+:root[data-theme="dark"] .modal-card,
+:root[data-theme="dark"] .command-palette,
+:root[data-theme="dark"] .profile-menu {
+  color: var(--text-primary);
+  border-color: var(--line);
+  background: var(--surface);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, .3);
+}
+
+:root[data-theme="dark"] .social-auth-button,
+:root[data-theme="dark"] .auth-demo-button {
+  color: #E2E8F0;
+  border-color: var(--border-subtle);
+  background: #273447;
+}
+
+:root[data-theme="dark"] .social-auth-button:hover,
+:root[data-theme="dark"] .auth-demo-button:hover {
+  color: #FFFFFF;
+  border-color: #6A619A;
+  background: #334057;
+}
+
+:root[data-theme="dark"] .auth-switch,
+:root[data-theme="dark"] .auth-security,
+:root[data-theme="dark"] .auth-divider {
+  color: #B8C4D4;
+}
+
+:root[data-theme="dark"] .metric-purple,
+:root[data-theme="dark"] .project-summary-icon.violet {
+  color: #C7BEFF;
+  background: #37345D;
+}
+
+:root[data-theme="dark"] .metric-green {
+  color: #9AE2C3;
+  background: #21443D;
+}
+
+:root[data-theme="dark"] .metric-orange {
+  color: #F4C992;
+  background: #4A3928;
+}
+
+:root[data-theme="dark"] .metric-blue,
+:root[data-theme="dark"] .project-summary-icon.blue {
+  color: #A9D8FF;
+  background: #233E55;
+}
+
+:root[data-theme="dark"] .project-summary-icon.orange {
+  color: #F3C68D;
+  background: #4A3928;
+}
+
+:root[data-theme="dark"] .feature-calendar-day.outside {
+  background: #182331;
+}
+
+:root[data-theme="dark"] .feature-calendar-day.selected {
+  background: #30334B;
+  box-shadow: inset 0 0 0 1px #8074C8;
+}
+
+:root[data-theme="dark"] .feature-calendar-day-number,
+:root[data-theme="dark"] .feature-calendar-day > small,
+:root[data-theme="dark"] .feature-calendar-day.outside .feature-calendar-day-number,
+:root[data-theme="dark"] .column-add,
+:root[data-theme="dark"] .column-add-task,
+:root[data-theme="dark"] .drag-handle {
+  color: #B8C4D4;
+}
+
+:root[data-theme="dark"] .column-add:hover,
+:root[data-theme="dark"] .column-add-task:hover,
+:root[data-theme="dark"] .drag-handle:hover {
+  color: #E3DEFF;
+  background: #354057;
+}
+
+:root[data-theme="dark"] .theme-toggle {
+  color: #E3DEFF;
+  border-color: var(--border-subtle);
+  background: #273447;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, .24);
+}
+
+:root[data-theme="dark"] .theme-toggle:hover {
+  color: #FFFFFF;
+  border-color: #6A619A;
+  background: #334057;
+}
+
+:root[data-theme="dark"] .mobile-nav-overlay,
+:root[data-theme="dark"] .dialog-backdrop {
+  background: rgba(5, 10, 18, .76);
+}
+
+:root[data-theme="dark"] .page-footer {
+  color: #AAB8CA;
+  border-color: var(--line);
+}
+
+/* Keep intentional brand highlight cards readable on their own colored surfaces. */
+:root[data-theme="dark"] .ref-highlight-card.ref-highlight-lime,
+:root[data-theme="dark"] .ref-highlight-card.ref-highlight-lime > div,
+:root[data-theme="dark"] .ref-highlight-card.ref-highlight-lime p,
+:root[data-theme="dark"] .ref-highlight-card.ref-highlight-lime .ref-highlight-label {
+  color: #42552B;
+}
+
+:root[data-theme="dark"] .ref-highlight-card.ref-highlight-lime > strong {
+  color: #192719;
+}
+
+:root[data-theme="dark"] .ref-highlight-card.ref-highlight-dark {
+  color: #F5F7F2;
+  border-color: #34483B;
+  background: #111C17;
+}
