@@ -788,12 +788,21 @@ export default function App() {
   const [realtimeConnected, setRealtimeConnected] = useState(false);
   const [demoMode, setDemoMode] = useState(false);
   const workspaceGeneration = useRef(0);
+  const workspaceShellActive = isAuthenticated && Boolean(data);
+
+  useEffect(() => {
+    if (!workspaceShellActive) {
+      setMobileMenuOpen(false);
+      setCommandPaletteOpen(false);
+    }
+  }, [workspaceShellActive]);
 
   useEffect(() => {
     function handleGlobalShortcut(event) {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k" && isAuthenticated && !demoMode) {
         if (projectPulseOpen || aiAssistantOpen) return;
         event.preventDefault();
+        setMobileMenuOpen(false);
         setCommandPaletteOpen((open) => !open);
       }
       if (event.key === "Escape") setCommandPaletteOpen(false);
@@ -803,7 +812,21 @@ export default function App() {
   }, [isAuthenticated, demoMode, projectPulseOpen, aiAssistantOpen]);
 
   useEffect(() => {
-    if (!mobileMenuOpen) return undefined;
+    if (!mobileMenuOpen || !workspaceShellActive) return undefined;
+
+    const desktopBreakpoint = window.matchMedia?.("(min-width: 761px)");
+    if (desktopBreakpoint?.matches) {
+      setMobileMenuOpen(false);
+      return undefined;
+    }
+    const closeWhenDesktop = (event) => {
+      if (event.matches) setMobileMenuOpen(false);
+    };
+    if (desktopBreakpoint?.addEventListener) {
+      desktopBreakpoint.addEventListener("change", closeWhenDesktop);
+    } else {
+      desktopBreakpoint?.addListener?.(closeWhenDesktop);
+    }
 
     const previousBodyOverflow = document.body.style.overflow;
     const previousFocus = document.activeElement;
@@ -843,9 +866,16 @@ export default function App() {
     return () => {
       document.body.style.overflow = previousBodyOverflow;
       window.removeEventListener("keydown", handleKeyDown, true);
-      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus();
+      if (desktopBreakpoint?.removeEventListener) {
+        desktopBreakpoint.removeEventListener("change", closeWhenDesktop);
+      } else {
+        desktopBreakpoint?.removeListener?.(closeWhenDesktop);
+      }
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected && previousFocus.getClientRects().length) {
+        previousFocus.focus();
+      }
     };
-  }, [mobileMenuOpen]);
+  }, [mobileMenuOpen, workspaceShellActive]);
 
   useEffect(() => {
     if (demoMode) {
