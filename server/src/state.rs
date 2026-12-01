@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use sqlx::{postgres::PgListener, PgPool};
-use tokio::sync::broadcast;
+use std::sync::Arc;
+use tokio::sync::{broadcast, Mutex};
 use uuid::Uuid;
 
 /// An update emitted after a workspace change has been committed to PostgreSQL.
@@ -33,6 +34,8 @@ pub struct AppState {
     pub storage: crate::storage::StorageService,
     pub workspace_events: broadcast::Sender<WorkspaceEvent>,
     pub instance_id: Uuid,
+    /// Serializes periodic maintenance work on small preview database computes.
+    pub(crate) maintenance_jobs: Arc<Mutex<()>>,
 }
 
 impl AppState {
@@ -44,6 +47,7 @@ impl AppState {
             storage,
             workspace_events,
             instance_id: Uuid::new_v4(),
+            maintenance_jobs: Arc::new(Mutex::new(())),
         }
     }
 
@@ -214,11 +218,12 @@ pub async fn run_postgres_workspace_listener(state: AppState) {
 }
 
 /// Remove expired rate-limit keys periodically so the shared table remains bounded.
-pub async fn run_rate_limit_cleanup(db: PgPool) {
+pub async fn run_rate_limit_cleanup(state: AppState) {
     loop {
         tokio::time::sleep(std::time::Duration::from_secs(900)).await;
+        let _maintenance_guard = state.maintenance_jobs.lock().await;
         if let Err(error) = sqlx::query("DELETE FROM api_rate_limits WHERE window_started_at < NOW() - INTERVAL '1 day'")
-            .execute(&db).await {
+            .execute(&state.db).await {
             tracing::warn!(%error, "Could not clean expired authentication rate-limit keys");
         }
     }
