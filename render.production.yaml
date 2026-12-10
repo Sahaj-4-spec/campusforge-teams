@@ -111,7 +111,7 @@ services:
         value: strict-origin-when-cross-origin
       - path: /*
         name: Permissions-Policy
-        value: camera=(), microphone=(), geolocation=()
+        value: camera=(), microphone=(self), geolocation=()
       - path: /*
         name: Strict-Transport-Security
         value: max-age=31536000; includeSubDomains
