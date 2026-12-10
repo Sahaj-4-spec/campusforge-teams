@@ -372,6 +372,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         ]);
 
     let api_router = Router::new()
+        .merge(invitations::router())
         .merge(ai::router())
         .merge(ai_proposals::router())
         .merge(api::router())
@@ -385,7 +386,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/health", get(health))
         .route("/api/health", get(health))
         .nest("/api/auth", auth_router)
-        .nest("/api/invitations", invitations::router())
         .nest("/api", api_router)
         .nest("/ws", realtime::router())
         .with_state(state)
