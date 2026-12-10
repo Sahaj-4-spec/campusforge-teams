@@ -1,0 +1,187 @@
+/* CampusForge motion and analytics visualization layer.
+   Motion is brief, transform/opacity based, and automatically disabled when
+   the operating system requests reduced motion. */
+.cf-page-transition {
+  min-width: 0;
+  transform-origin: 50% 0;
+  animation: cf-page-enter 280ms cubic-bezier(.2, .72, .28, 1) both;
+}
+@keyframes cf-page-enter {
+  from { opacity: 0; transform: translate3d(0, 8px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes cf-card-enter {
+  from { opacity: 0; transform: translate3d(0, 7px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes cf-bar-grow {
+  from { transform: scaleY(.03); }
+  to { transform: scaleY(1); }
+}
+@keyframes cf-chart-draw {
+  to { stroke-dashoffset: 0; }
+}
+@keyframes cf-overlay-enter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes cf-pulse-enter {
+  from { opacity: 0; transform: translate3d(0, 12px, 0) scale(.99); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+/* Lightweight entrance hierarchy: page first, then the most useful content. */
+.cf-page-transition .ref-stat-grid > .ref-stat-card,
+.cf-page-transition .ref-report-grid > .ref-panel,
+.cf-page-transition > .ref-panel {
+  animation: cf-card-enter 380ms cubic-bezier(.2, .72, .28, 1) both;
+}
+.cf-page-transition .ref-stat-grid > :nth-child(2) { animation-delay: 35ms; }
+.cf-page-transition .ref-stat-grid > :nth-child(3) { animation-delay: 70ms; }
+.cf-page-transition .ref-stat-grid > :nth-child(4) { animation-delay: 105ms; }
+.cf-page-transition .ref-report-grid > :nth-child(2) { animation-delay: 65ms; }
+.cf-page-transition > .ref-panel:nth-of-type(2) { animation-delay: 45ms; }
+.cf-page-transition > .ref-panel:nth-of-type(3) { animation-delay: 90ms; }
+
+/* Progress uses compositor-friendly transforms and exposes a real progressbar
+   value to assistive technology through the React component. */
+.ref-progress {
+  overflow: hidden;
+  contain: paint;
+}
+.ref-progress > i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform: scaleX(var(--cf-progress, 0));
+  transform-origin: left center;
+  transition: transform 680ms cubic-bezier(.22, 1, .36, 1);
+  will-change: transform;
+}
+
+/* Historical completion chart */
+.analytics-trend-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 14px 0 7px;
+}
+.analytics-trend-summary > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.analytics-trend-summary span {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.analytics-trend-summary strong {
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -.45px;
+  font-variant-numeric: tabular-nums;
+}
+.analytics-trend-summary .analytics-trend-up { color: #2d9b70; }
+.analytics-trend-summary .analytics-trend-down { color: #d17b61; }
+.analytics-trend-chart {
+  min-width: 0;
+  padding: 8px 2px 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.analytics-trend-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.analytics-trend-grid {
+  stroke: var(--line);
+  stroke-width: 1;
+  stroke-dasharray: 3 5;
+}
+.analytics-trend-axis {
+  fill: var(--muted);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.analytics-trend-date { font-size: 10px; }
+.analytics-trend-area { fill: url(#cf-analytics-area); }
+.analytics-trend-line {
+  fill: none;
+  stroke: var(--purple);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: cf-chart-draw 900ms cubic-bezier(.2, .72, .28, 1) 120ms forwards;
+}
+.analytics-trend-point {
+  fill: var(--purple);
+  stroke: var(--surface);
+  stroke-width: 2.5;
+}
+.analytics-trend-point:focus { outline: none; }
+.ref-health-status.complete {
+  color: #286f55;
+  background: #e7f5eb;
+}
+.ref-health-status.overdue {
+  color: #9b5c30;
+  background: #fff0e3;
+}
+.cf-page-transition .ref-week-track > i {
+  transform-origin: bottom center;
+  animation: cf-bar-grow 620ms cubic-bezier(.22, 1, .36, 1) both;
+}
+.cf-page-transition .ref-week-column:nth-child(2) > .ref-week-track > i { animation-delay: 35ms; }
+.cf-page-transition .ref-week-column:nth-child(3) > .ref-week-track > i { animation-delay: 70ms; }
+.cf-page-transition .ref-week-column:nth-child(4) > .ref-week-track > i { animation-delay: 105ms; }
+.cf-page-transition .ref-week-column:nth-child(5) > .ref-week-track > i { animation-delay: 140ms; }
+.cf-page-transition .ref-week-column:nth-child(6) > .ref-week-track > i { animation-delay: 175ms; }
+.cf-page-transition .ref-week-column:nth-child(7) > .ref-week-track > i { animation-delay: 210ms; }
+
+/* Project Pulse and toast/drawer feedback share the same calm motion language. */
+.pulse-backdrop { animation: cf-overlay-enter 180ms ease-out both; }
+.pulse-panel { animation: cf-pulse-enter 260ms cubic-bezier(.2, .72, .28, 1) both; }
+.toast-message { animation: cf-card-enter 220ms ease-out both; }
+
+@media (hover: hover) and (pointer: fine) {
+  .ref-stat-card,
+  .ref-panel {
+    transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
+  }
+  .ref-stat-card:hover,
+  .ref-panel:hover {
+    transform: translate3d(0, -1px, 0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cf-page-transition,
+  .cf-page-transition *,
+  .pulse-backdrop,
+  .pulse-panel,
+  .toast-message {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+  .ref-progress > i { transform: scaleX(var(--cf-progress, 0)); }
+}
+@media (max-width: 560px) {
+  .analytics-trend-summary { gap: 6px; }
+  .analytics-trend-summary > div { padding: 9px 8px; }
+  .analytics-trend-summary strong { font-size: 15px; }
+  .analytics-trend-axis, .analytics-trend-date { font-size: 9px; }
+}
