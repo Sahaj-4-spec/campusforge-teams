@@ -659,9 +659,9 @@ pub fn router() -> Router<AppState> {
     // Expose both canonical and trailing-slash collection paths. Older preview
     // clients used the slash form; the current client uses the canonical path.
     Router::new()
-        .route("/api/invitations", get(list_invitations).post(create_invitation))
-        .route("/api/invitations/", get(list_invitations).post(create_invitation))
-        .route("/api/invitations/accept", post(accept_invitation))
-        .route("/api/invitations/{invitation_id}", delete(revoke_invitation))
-        .route("/api/invitations/members/{member_id}/role", patch(update_member_role))
+        .route("/invitations", get(list_invitations).post(create_invitation))
+        .route("/invitations/", get(list_invitations).post(create_invitation))
+        .route("/invitations/accept", post(accept_invitation))
+        .route("/invitations/{invitation_id}", delete(revoke_invitation))
+        .route("/invitations/members/{member_id}/role", patch(update_member_role))
 }
