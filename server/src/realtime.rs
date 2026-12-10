@@ -48,8 +48,8 @@ struct ClientWorkspaceMessage {
     signal: Option<serde_json::Value>,
 }
 
-const MAX_VOICE_SIGNAL_JSON_BYTES: usize = 5_000;
-const MAX_VOICE_SIGNAL_DESCRIPTION_BYTES: usize = 6_000;
+const MAX_VOICE_SIGNAL_JSON_BYTES: usize = 4_000;
+const MAX_VOICE_SIGNAL_DESCRIPTION_BYTES: usize = 5_000;
 
 fn voice_signal_description(
     conversation_id: Uuid,
