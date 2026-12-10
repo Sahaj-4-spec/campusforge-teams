@@ -20,6 +20,15 @@ use crate::{auth::{AuthUser, WorkspaceUser}, roadmap, state::AppState};
 
 const MAX_UPLOAD_BYTES: usize = 10 * 1024 * 1024;
 
+fn validate_upload_purpose(is_voice_message: bool, original_name: &str, media_type: &str) -> Result<(), &'static str> {
+    let uses_voice_name = original_name.starts_with("campusforge-voice-");
+    let is_audio = media_type.starts_with("audio/");
+    if is_voice_message != uses_voice_name || is_voice_message != is_audio {
+        return Err("Voice attachments must use the chat voice-message upload flow");
+    }
+    Ok(())
+}
+
 struct TemporaryUpload {
     path: PathBuf,
 }
@@ -1144,6 +1153,7 @@ async fn files_upload(
     let mut task_id: Option<Uuid> = None;
     let mut original_name = String::new();
     let mut media_type = "application/octet-stream".to_string();
+    let mut voice_message_upload = false;
     let mut temp_upload: Option<TemporaryUpload> = None;
     let mut size_bytes: i64 = 0;
     let mut checksum = String::new();
@@ -1159,6 +1169,13 @@ async fn files_upload(
             "task_id" => {
                 let value = field.text().await.map_err(|_| fail(StatusCode::BAD_REQUEST, "Invalid task reference"))?;
                 task_id = Some(Uuid::parse_str(value.trim()).map_err(|_| fail(StatusCode::BAD_REQUEST, "Invalid task reference"))?);
+            }
+            "purpose" => {
+                let value = field.text().await.map_err(|_| fail(StatusCode::BAD_REQUEST, "Invalid upload purpose"))?;
+                if value != "voice_message" {
+                    return Err(fail(StatusCode::BAD_REQUEST, "Unsupported upload purpose"));
+                }
+                voice_message_upload = true;
             }
             "file" => {
                 if temp_upload.is_some() {
@@ -1244,6 +1261,8 @@ async fn files_upload(
             "text/plain; charset=utf-8",
         _ => return Err(fail(StatusCode::BAD_REQUEST, "This file type is not supported")),
     };
+    validate_upload_purpose(voice_message_upload, original_name.trim(), normalized_media_type)
+        .map_err(|message| fail(StatusCode::BAD_REQUEST, message))?;
 
     validate_upload_content(&temporary.path, &extension).await
         .map_err(|message| fail(StatusCode::BAD_REQUEST, message))?;
@@ -1318,7 +1337,11 @@ async fn files_upload(
     upload_tx.commit().await
         .map_err(|error| internal(error, "Could not commit uploaded file metadata"))?;
 
-    state.publish_workspace_event(workspace_id, board_id, "file_uploaded", format!("uploaded {}", file.original_name));
+    // Voice attachments are chat-private metadata. The subsequent chat-message
+    // event is the only event clients should receive for a voice recording.
+    if !voice_message_upload {
+        state.publish_workspace_event(workspace_id, board_id, "file_uploaded", format!("uploaded {}", file.original_name));
+    }
     Ok((StatusCode::CREATED, Json(file)))
 }
 
@@ -2038,6 +2061,20 @@ pub fn router() -> Router<AppState> {
         .route("/analytics", get(analytics))
 }
 
+
+#[cfg(test)]
+mod voice_upload_purpose_tests {
+    use super::validate_upload_purpose;
+
+    #[test]
+    fn voice_uploads_require_the_private_voice_filename_and_audio_type() {
+        assert!(validate_upload_purpose(true, "campusforge-voice-123.webm", "audio/webm").is_ok());
+        assert!(validate_upload_purpose(false, "notes.pdf", "application/pdf").is_ok());
+        assert!(validate_upload_purpose(true, "notes.pdf", "application/pdf").is_err());
+        assert!(validate_upload_purpose(false, "campusforge-voice-123.webm", "audio/webm").is_err());
+        assert!(validate_upload_purpose(false, "notes.webm", "audio/webm").is_err());
+    }
+}
 
 #[cfg(test)]
 mod audio_upload_content_tests {
