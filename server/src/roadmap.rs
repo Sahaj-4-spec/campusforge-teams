@@ -357,8 +357,8 @@ pub async fn capture_daily_analytics(state: &AppState) -> Result<u64, sqlx::Erro
              unassigned_tasks,active_projects,completed_projects,captured_at)
          SELECT w.id, CURRENT_DATE,
                 COUNT(t.id)::bigint,
-                COUNT(t.id) FILTER (WHERE lower(l.name) IN ('done','complete','completed'))::bigint,
-                COUNT(t.id) FILTER (WHERE t.due_at < NOW() AND lower(l.name) NOT IN ('done','complete','completed'))::bigint,
+                COUNT(t.id) FILTER (WHERE lower(btrim(l.name)) IN ('done','complete','completed','closed','resolved'))::bigint,
+                COUNT(t.id) FILTER (WHERE t.due_at < NOW() AND lower(btrim(l.name)) NOT IN ('done','complete','completed','closed','resolved'))::bigint,
                 COUNT(t.id) FILTER (WHERE t.id IS NOT NULL AND NOT EXISTS(
                     SELECT 1 FROM task_assignees ta WHERE ta.task_id=t.id
                 ))::bigint,
@@ -371,7 +371,7 @@ pub async fn capture_daily_analytics(state: &AppState) -> Result<u64, sqlx::Erro
            LEFT JOIN tasks t ON t.list_id=l.id
            LEFT JOIN LATERAL (
                SELECT COUNT(t2.id)::bigint AS total,
-                      COUNT(t2.id) FILTER (WHERE lower(l2.name) IN ('done','complete','completed'))::bigint AS completed
+                      COUNT(t2.id) FILTER (WHERE lower(btrim(l2.name)) IN ('done','complete','completed','closed','resolved'))::bigint AS completed
                  FROM tasks t2 JOIN lists l2 ON l2.id=t2.list_id
                 WHERE l2.board_id=b.id
            ) project_counts ON TRUE
