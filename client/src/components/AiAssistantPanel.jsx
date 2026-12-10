@@ -582,7 +582,7 @@ export default function AiAssistantPanel({ onClose, boards = [], lists = [], act
                   </button>
                 ))}
               </div>
-              <div className="ai-trust-note"><ShieldCheck size={14} /> Permission-scoped workspace tools · Source references · Human-controlled actions</div>
+              <div className="ai-trust-note"><ShieldCheck size={14} /> Permission-scoped workspace context · Source references · Human-controlled actions</div>
             </div>
           ) : (
             <div className="ai-conversation" aria-live="polite">
