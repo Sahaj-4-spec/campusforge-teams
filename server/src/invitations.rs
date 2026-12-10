@@ -662,7 +662,8 @@ mod tests {
             .expect("a valid HTTPS invitation origin should be accepted");
         let url = Url::parse(&link).expect("the invitation link should be a valid URL");
         assert_eq!(url.query(), None);
-        assert_eq!(url.fragment(), Some(format!("invite={token}").as_str()));
+        let expected_fragment = format!("invite={token}");
+        assert_eq!(url.fragment(), Some(expected_fragment.as_str()));
         assert!(invitation_url_for_origin("http://campusforge.example", &token, true).is_none());
         assert!(invitation_url_for_origin("https://user:password@campusforge.example", &token, true).is_none());
     }
