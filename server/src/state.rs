@@ -29,7 +29,10 @@ struct WorkspaceEventEnvelope {
 /// Shared application state injected into Axum handlers.
 #[derive(Clone)]
 pub struct AppState {
+    /// Pooled connection pool for ordinary application queries.
     pub db: PgPool,
+    /// Direct/session-affine pool for PostgreSQL workspace event publication.
+    pub workspace_event_db: PgPool,
     pub jwt_secret: String,
     pub storage: crate::storage::StorageService,
     pub workspace_events: broadcast::Sender<WorkspaceEvent>,
@@ -42,9 +45,21 @@ pub struct AppState {
 
 impl AppState {
     pub fn new(db: PgPool, jwt_secret: String, storage: crate::storage::StorageService) -> Self {
+        // Local and test callers commonly use a direct PostgreSQL URL for both pools.
+        // Production injects a separate session-affine pool for workspace notifications.
+        Self::new_with_notification_db(db.clone(), db, jwt_secret, storage)
+    }
+
+    pub fn new_with_notification_db(
+        db: PgPool,
+        workspace_event_db: PgPool,
+        jwt_secret: String,
+        storage: crate::storage::StorageService,
+    ) -> Self {
         let (workspace_events, _) = broadcast::channel(256);
         Self {
             db,
+            workspace_event_db,
             jwt_secret,
             storage,
             workspace_events,
@@ -145,7 +160,7 @@ impl AppState {
         };
         let _ = self.workspace_events.send(event.clone());
 
-        let db = self.db.clone();
+        let event_db = self.workspace_event_db.clone();
         let workspace_event_publish = self.workspace_event_publish.clone();
         let envelope = WorkspaceEventEnvelopeOwned {
             origin_instance_id: self.instance_id,
@@ -157,7 +172,7 @@ impl AppState {
             let _publish_guard = workspace_event_publish.lock().await;
             if let Err(error) = sqlx::query("SELECT pg_notify('campusforge_workspace_events',$1)")
                 .bind(payload)
-                .fetch_one(&db)
+                .fetch_one(&event_db)
                 .await
             {
                 tracing::warn!(%error, "Could not publish workspace event through PostgreSQL");
@@ -241,7 +256,7 @@ mod postgres_listener_tests {
     use uuid::Uuid;
 
     #[tokio::test]
-    async fn session_affine_listener_receives_notify_from_application_pool() {
+    async fn session_affine_listener_receives_notify_from_direct_publisher_pool() {
         let Ok(database_url) = std::env::var("DATABASE_URL") else {
             eprintln!("Skipping PostgreSQL listener test: DATABASE_URL is not configured");
             return;
@@ -257,9 +272,9 @@ mod postgres_listener_tests {
 
         listener.listen(&channel).await.expect("the listener should subscribe");
 
-        let pool = crate::db::connect(&database_url)
+        let pool = crate::db::connect_session_affine(&listener_url)
             .await
-            .expect("the regular application pool should open");
+            .expect("the direct notification publisher pool should open");
         sqlx::query("SELECT pg_notify($1, $2)")
             .bind(&channel)
             .bind(&payload)
@@ -285,11 +300,11 @@ mod postgres_listener_relay_tests {
     use std::time::{Duration, Instant};
     use uuid::Uuid;
 
-    /// Exercises the full cross-instance relay: PostgreSQL NOTIFY is consumed by
-    /// the long-lived listener and forwarded into the receiving instance's
-    /// workspace broadcast bus (the same bus used by authenticated WebSockets).
+    /// Exercises the full cross-instance path:
+    /// application publisher -> PostgreSQL NOTIFY -> receiving instance listener
+    /// -> receiving instance broadcast bus (the bus consumed by authenticated WebSockets).
     #[tokio::test]
-    async fn postgres_listener_relays_workspace_event_to_instance_event_bus() {
+    async fn application_publisher_reaches_second_instance_event_bus() {
         let Ok(database_url) = std::env::var("DATABASE_URL") else {
             eprintln!("Skipping PostgreSQL relay test: DATABASE_URL is not configured");
             return;
@@ -297,23 +312,42 @@ mod postgres_listener_relay_tests {
 
         let listener_database_url = crate::db::session_affine_database_url(&database_url)
             .expect("the listener database URL should be valid");
-        let pool = crate::db::connect(&database_url)
+        let application_pool = crate::db::connect(&database_url)
             .await
-            .expect("the application database pool should open");
-        let storage = crate::storage::StorageService::from_env()
+            .expect("the application query pool should open");
+        let publisher_pool = crate::db::connect_session_affine(&listener_database_url)
             .await
-            .expect("test storage should initialize");
-        let state = AppState::new(pool.clone(), "notification-relay-test-secret".to_string(), storage);
-        let mut events = state.workspace_events.subscribe();
+            .expect("the direct event publisher pool should open");
+        let publishing_storage = crate::storage::StorageService::from_env()
+            .await
+            .expect("publisher test storage should initialize");
+        let receiving_storage = crate::storage::StorageService::from_env()
+            .await
+            .expect("receiver test storage should initialize");
 
-        let listener_state = state.clone();
+        let publishing_state = AppState::new_with_notification_db(
+            application_pool.clone(),
+            publisher_pool.clone(),
+            "notification-relay-test-secret".to_string(),
+            publishing_storage,
+        );
+        let receiving_pool = crate::db::connect(&database_url)
+            .await
+            .expect("the receiving instance query pool should open");
+        let receiving_state = AppState::new(
+            receiving_pool.clone(),
+            "notification-relay-test-secret".to_string(),
+            receiving_storage,
+        );
+        let mut received_events = receiving_state.workspace_events.subscribe();
+
+        let listener_state = receiving_state.clone();
         let listener_task = tokio::spawn(async move {
             run_postgres_workspace_listener(listener_state, listener_database_url).await;
         });
 
-        // Do not publish until PostgreSQL confirms the listener has subscribed.
-        // Polling pg_stat_activity avoids a timing-only sleep that could make
-        // this test flaky on slower hosted CI runners.
+        // Wait for the receiving instance to be subscribed before publishing.
+        // This avoids timing-only sleeps and reduces flakiness on hosted CI runners.
         let ready_deadline = Instant::now() + Duration::from_secs(8);
         loop {
             let subscribed: bool = sqlx::query_scalar(
@@ -325,7 +359,7 @@ mod postgres_listener_relay_tests {
                        AND query LIKE 'LISTEN %campusforge_workspace_events%'
                 )",
             )
-            .fetch_one(&pool)
+            .fetch_one(&publisher_pool)
             .await
             .expect("the listener subscription should be inspectable");
 
@@ -334,48 +368,37 @@ mod postgres_listener_relay_tests {
             }
             assert!(
                 Instant::now() < ready_deadline,
-                "the workspace event listener did not subscribe before the deadline"
+                "the receiving instance did not subscribe to workspace events before the deadline"
             );
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
 
         let workspace_id = Uuid::new_v4();
-        let origin_instance_id = Uuid::nil();
-        assert_ne!(origin_instance_id, state.instance_id);
-        let payload = serde_json::json!({
-            "origin_instance_id": origin_instance_id,
-            "event": {
-                "workspace_id": workspace_id,
-                "board_id": null,
-                "actor_user_id": null,
-                "recipient_user_id": null,
-                "task_id": null,
-                "event_type": "notification_relay_test",
-                "description": "Ephemeral PostgreSQL-to-instance relay test",
-                "created_at": chrono::Utc::now()
-            }
-        })
-        .to_string();
+        publishing_state.publish_workspace_event(
+            workspace_id,
+            None,
+            "notification_relay_test",
+            "Ephemeral application-to-application relay integration test",
+        );
 
-        sqlx::query("SELECT pg_notify('campusforge_workspace_events', $1)")
-            .bind(payload)
-            .execute(&pool)
+        let received = tokio::time::timeout(Duration::from_secs(8), received_events.recv())
             .await
-            .expect("PostgreSQL should publish the workspace event");
-
-        let received = tokio::time::timeout(Duration::from_secs(8), events.recv())
-            .await
-            .expect("the receiving instance should get the relayed event promptly")
-            .expect("the workspace broadcast channel should remain open");
+            .expect("the second instance should receive the relayed workspace event promptly")
+            .expect("the receiving instance broadcast channel should remain open");
 
         assert_eq!(received.workspace_id, workspace_id);
         assert_eq!(received.event_type, "notification_relay_test");
-        assert_eq!(received.description, "Ephemeral PostgreSQL-to-instance relay test");
+        assert_eq!(
+            received.description,
+            "Ephemeral application-to-application relay integration test"
+        );
         assert_eq!(received.actor_user_id, None);
         assert_eq!(received.recipient_user_id, None);
 
         listener_task.abort();
         let _ = listener_task.await;
-        pool.close().await;
+        application_pool.close().await;
+        publisher_pool.close().await;
+        receiving_pool.close().await;
     }
 }
