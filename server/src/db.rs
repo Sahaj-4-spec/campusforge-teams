@@ -1,5 +1,28 @@
 use sqlx::{postgres::PgPoolOptions, PgPool, Row};
 use std::time::Duration;
+use url::Url;
+
+/// Convert Neon transaction-pooler URLs to their direct endpoint for session-bound
+/// PostgreSQL features such as LISTEN. Non-Neon and already-direct URLs are unchanged.
+pub fn session_affine_database_url(database_url: &str) -> Result<String, url::ParseError> {
+    let mut parsed = Url::parse(database_url)?;
+    let Some(host) = parsed.host_str().map(str::to_owned) else {
+        return Ok(parsed.to_string());
+    };
+    let Some((endpoint, region_host)) = host.split_once('.') else {
+        return Ok(parsed.to_string());
+    };
+
+    // Neon pooled endpoints use an endpoint label ending in "-pooler".
+    // LISTEN subscriptions must remain on one PostgreSQL server session.
+    if endpoint.starts_with("ep-") {
+        if let Some(direct_endpoint) = endpoint.strip_suffix("-pooler") {
+            parsed.set_host(Some(&format!("{direct_endpoint}.{region_host}")))?;
+        }
+    }
+
+    Ok(parsed.to_string())
+}
 
 /// Open a PostgreSQL pool for normal application queries without schema-owner privileges.
 pub async fn connect(database_url: &str) -> Result<PgPool, sqlx::Error> {
@@ -22,6 +45,50 @@ pub async fn connect_and_migrate(database_url: &str) -> Result<PgPool, sqlx::Err
 }
 
 #[cfg(test)]
+mod session_affine_url_tests {
+    use super::session_affine_database_url;
+    use url::Url;
+
+    #[test]
+    fn neon_pooled_endpoint_is_converted_to_the_matching_direct_endpoint() {
+        let pooled = "postgresql://runtime:secret@ep-calm-king-bbli5jml-pooler.c-15.us-east-1.aws.neon.tech/campusforge_release_preview?sslmode=require&channel_binding=require";
+        let direct = session_affine_database_url(pooled).expect("valid PostgreSQL URL");
+        let parsed = Url::parse(&direct).expect("converted URL remains valid");
+
+        assert_eq!(
+            parsed.host_str(),
+            Some("ep-calm-king-bbli5jml.c-15.us-east-1.aws.neon.tech")
+        );
+        assert_eq!(parsed.path(), "/campusforge_release_preview");
+        assert_eq!(
+            parsed.query_pairs().find(|(key, _)| key == "sslmode").unwrap().1,
+            "require"
+        );
+        assert_eq!(
+            parsed.query_pairs().find(|(key, _)| key == "channel_binding").unwrap().1,
+            "require"
+        );
+        assert!(parsed.password().is_some());
+    }
+
+    #[test]
+    fn direct_neon_endpoint_is_left_unchanged() {
+        let direct = "postgresql://runtime:secret@ep-calm-king-bbli5jml.c-15.us-east-1.aws.neon.tech/campusforge_release_preview?sslmode=verify-full";
+        assert_eq!(session_affine_database_url(direct).unwrap(), direct);
+    }
+
+    #[test]
+    fn non_neon_database_urls_are_left_unchanged() {
+        let other = "postgresql://runtime:secret@pgbouncer.example.com/app";
+        assert_eq!(session_affine_database_url(other).unwrap(), other);
+    }
+
+    #[test]
+    fn invalid_database_urls_are_rejected() {
+        assert!(session_affine_database_url("not-a-database-url").is_err());
+    }
+}
+
 mod tests {
     use super::*;
 
