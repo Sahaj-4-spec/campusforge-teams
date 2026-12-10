@@ -234,3 +234,46 @@ pub async fn run_rate_limit_cleanup(state: AppState) {
         }
     }
 }
+#[cfg(test)]
+mod postgres_listener_tests {
+    use sqlx::postgres::PgListener;
+    use std::time::Duration;
+    use uuid::Uuid;
+
+    #[tokio::test]
+    async fn session_affine_listener_receives_notify_from_application_pool() {
+        let Ok(database_url) = std::env::var("DATABASE_URL") else {
+            eprintln!("Skipping PostgreSQL listener test: DATABASE_URL is not configured");
+            return;
+        };
+
+        let listener_url = crate::db::session_affine_database_url(&database_url)
+            .expect("the test database URL should be valid");
+        let mut listener = PgListener::connect(&listener_url)
+            .await
+            .expect("the session-affine listener connection should open");
+        let channel = format!("campusforge_workspace_events_test_{}", Uuid::new_v4().simple());
+        let payload = Uuid::new_v4().to_string();
+
+        listener.listen(&channel).await.expect("the listener should subscribe");
+
+        let pool = crate::db::connect(&database_url)
+            .await
+            .expect("the regular application pool should open");
+        sqlx::query("SELECT pg_notify($1, $2)")
+            .bind(&channel)
+            .bind(&payload)
+            .fetch_one(&pool)
+            .await
+            .expect("the application pool should publish the event");
+
+        let notification = tokio::time::timeout(Duration::from_secs(5), listener.recv())
+            .await
+            .expect("the PostgreSQL notification should arrive promptly")
+            .expect("the listener should remain connected");
+        assert_eq!(notification.channel(), channel);
+        assert_eq!(notification.payload(), payload);
+
+        pool.close().await;
+    }
+}
