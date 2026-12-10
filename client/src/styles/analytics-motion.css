@@ -33,15 +33,16 @@
 /* Lightweight entrance hierarchy: page first, then the most useful content. */
 .cf-page-transition .ref-stat-grid > .ref-stat-card,
 .cf-page-transition .ref-report-grid > .ref-panel,
-.cf-page-transition > .ref-panel {
+.cf-page-transition .ref-page > .ref-panel {
   animation: cf-card-enter 380ms cubic-bezier(.2, .72, .28, 1) both;
 }
 .cf-page-transition .ref-stat-grid > :nth-child(2) { animation-delay: 35ms; }
 .cf-page-transition .ref-stat-grid > :nth-child(3) { animation-delay: 70ms; }
 .cf-page-transition .ref-stat-grid > :nth-child(4) { animation-delay: 105ms; }
 .cf-page-transition .ref-report-grid > :nth-child(2) { animation-delay: 65ms; }
-.cf-page-transition > .ref-panel:nth-of-type(2) { animation-delay: 45ms; }
-.cf-page-transition > .ref-panel:nth-of-type(3) { animation-delay: 90ms; }
+.cf-page-transition .ref-page > .ref-panel:nth-of-type(2) { animation-delay: 45ms; }
+.cf-page-transition .ref-page > .ref-panel:nth-of-type(3) { animation-delay: 90ms; }
+.cf-page-transition .ref-page > .ref-panel:nth-of-type(4) { animation-delay: 135ms; }
 
 /* Progress uses compositor-friendly transforms and exposes a real progressbar
    value to assistive technology through the React component. */
@@ -56,7 +57,6 @@
   transform: scaleX(var(--cf-progress, 0));
   transform-origin: left center;
   transition: transform 680ms cubic-bezier(.22, 1, .36, 1);
-  will-change: transform;
 }
 
 /* Historical completion chart */
@@ -141,6 +141,16 @@
   color: #9b5c30;
   background: #fff0e3;
 }
+:root[data-theme="dark"] .ref-health-status.complete {
+  color: #a8dfc0;
+  background: #1f3b31;
+}
+:root[data-theme="dark"] .ref-health-status.overdue {
+  color: #f2b890;
+  background: #423023;
+}
+:root[data-theme="dark"] .analytics-trend-summary .analytics-trend-up { color: #81d5aa; }
+:root[data-theme="dark"] .analytics-trend-summary .analytics-trend-down { color: #f0a28a; }
 .cf-page-transition .ref-week-track > i {
   transform-origin: bottom center;
   animation: cf-bar-grow 620ms cubic-bezier(.22, 1, .36, 1) both;
