@@ -38,6 +38,8 @@ jobs:
         run: npm --prefix client run test:command-search
       - name: Test presentation demo data
         run: npm --prefix client run test:demo
+      - name: Test voice message references
+        run: npm --prefix client run test:voice-messages
 
   backend:
     name: Rust backend check
