@@ -89,6 +89,7 @@ mod session_affine_url_tests {
     }
 }
 
+#[cfg(test)]
 mod tests {
     use super::*;
 
