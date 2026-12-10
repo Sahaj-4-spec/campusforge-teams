@@ -340,9 +340,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     tokio::spawn(async move {
         roadmap::run_roadmap_jobs(roadmap_state).await;
     });
+    let realtime_listener_database_url = db::session_affine_database_url(&database_url)?;
+    if realtime_listener_database_url != database_url {
+        tracing::info!("Using the direct Neon endpoint for PostgreSQL LISTEN/NOTIFY");
+    }
     let realtime_state = state.clone();
     tokio::spawn(async move {
-        state::run_postgres_workspace_listener(realtime_state).await;
+        state::run_postgres_workspace_listener(
+            realtime_state,
+            realtime_listener_database_url,
+        ).await;
     });
     let cors = CorsLayer::new()
         .allow_origin(allowed_frontend_origins)
