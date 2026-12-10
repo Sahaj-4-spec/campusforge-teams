@@ -65,7 +65,7 @@ const CalendarPage = lazyNamed(() => import("./components/WorkspaceFeatures.jsx"
 const NotificationsPage = lazyNamed(() => import("./components/WorkspaceFeatures.jsx"), "NotificationsPage");
 const FilesPage = lazyNamed(() => import("./components/WorkspaceFeatures.jsx"), "FilesPage");
 const SaveLockerPage = lazyNamed(() => import("./components/WorkspaceFeatures.jsx"), "SaveLockerPage");
-const ChatAndMeetingsPage = lazy(() => import("./components/ChatAndMeetingsPage.jsx"));
+const ChatAndMeetingsPage = lazyNamed(() => import("./components/ChatAndMeetingsPage.jsx"), "ChatAndMeetingsPage");
 
 const navigation = [
   { id: "Overview", label: "Dashboard", icon: LayoutDashboard },
