@@ -1484,7 +1484,7 @@ async fn file_delete(
     .map_err(|error| internal(error, "Could not schedule file deletion"))?;
 
     sqlx::query("INSERT INTO file_audit_events(workspace_id,file_id,actor_user_id,action,original_name,size_bytes) VALUES($1,$2,$3,'deletion_queued',$4,$5)")
-        .bind(workspace_id).bind(file_id).bind(user_id).bind(original_name).bind(size_bytes)
+        .bind(workspace_id).bind(file_id).bind(user_id).bind(&original_name).bind(size_bytes)
         .execute(&mut *tx).await.map_err(|error|internal(error,"Could not record file deletion audit"))?;
     tx.commit().await.map_err(|error|internal(error,"Could not save file deletion request"))?;
 
