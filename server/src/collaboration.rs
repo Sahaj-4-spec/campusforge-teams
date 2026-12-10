@@ -2036,6 +2036,27 @@ pub fn router() -> Router<AppState> {
 
 
 #[cfg(test)]
+mod audio_upload_content_tests {
+    use super::upload_content_matches;
+
+    #[test]
+    fn accepts_supported_audio_container_signatures() {
+        assert!(upload_content_matches("webm", b"\x1a\x45\xdf\xa3webm"));
+        assert!(upload_content_matches("ogg", b"OggS\0\0\0\0"));
+        assert!(upload_content_matches("mp4", b"\0\0\0\x18ftypisom"));
+        assert!(upload_content_matches("m4a", b"\0\0\0\x18ftypM4A "));
+    }
+
+    #[test]
+    fn rejects_audio_content_that_does_not_match_its_extension() {
+        assert!(!upload_content_matches("webm", b"not audio"));
+        assert!(!upload_content_matches("ogg", b"not audio"));
+        assert!(!upload_content_matches("mp4", b"plain text"));
+        assert!(!upload_content_matches("m4a", b"plain text"));
+    }
+}
+
+#[cfg(test)]
 mod clamav_health_probe_tests {
     use super::{clamav_pong_received, read_clamav_frame, scanner_ip_is_private};
     use tokio::io::AsyncWriteExt;
