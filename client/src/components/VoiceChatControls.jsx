@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Mic, MicOff, Phone, PhoneOff, Volume2 } from "lucide-react";
 import { sendWorkspaceSocketMessage, subscribeWorkspaceSocket } from "../lib/api.js";
+import "../styles/voice-chat.css";
 
 const EMPTY_CALL = {
   status: "idle",
@@ -402,6 +403,7 @@ export function VoiceChatControls({
       clearTimers();
       releaseMedia();
       callRef.current = EMPTY_CALL;
+      setCall(EMPTY_CALL);
     };
   }, [enabled, conversationId, peerUserId, currentUserId]);
 
