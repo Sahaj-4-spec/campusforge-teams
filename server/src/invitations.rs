@@ -41,6 +41,10 @@ fn hash_token(token: &str) -> String {
     digest.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
+fn google_identity_matches_invitation(google_email: Option<&str>, invited_email: &str) -> bool {
+    google_email.is_some_and(|email| email.eq_ignore_ascii_case(invited_email))
+}
+
 fn is_valid_email(email: &str) -> bool {
     let email = email.trim();
     if email.len() > 254 || email.chars().any(char::is_whitespace) {
@@ -540,26 +544,27 @@ async fn accept_invitation(
         .map_err(|cause| internal_error(cause, "Could not verify account email"))?
         .ok_or(error(StatusCode::UNAUTHORIZED, "Signed-in account not found"))?;
     if !user_email.eq_ignore_ascii_case(&invited_email) {
-        return Err(error(StatusCode::FORBIDDEN, "Sign in using the email address this invitation was sent to"));
+        return Err(error(
+            StatusCode::FORBIDDEN,
+            "Sign in with Google using the exact email address this invitation was sent to.",
+        ));
     }
 
     // OAuth stores an oauth_accounts row only after Google returns a verified
     // email claim. Require that exact Google identity and email for invite acceptance.
-    let has_matching_google_identity: bool = sqlx::query_scalar(
-        "SELECT EXISTS(
-            SELECT 1 FROM oauth_accounts
-             WHERE user_id=$1 AND provider='google' AND lower(email)=lower($2)
-        )",
+    let google_email: Option<String> = sqlx::query_scalar(
+        "SELECT email FROM oauth_accounts
+          WHERE user_id=$1 AND provider='google'
+          LIMIT 1",
     )
     .bind(user_id)
-    .bind(&invited_email)
-    .fetch_one(&mut *tx)
+    .fetch_optional(&mut *tx)
     .await
     .map_err(|cause| internal_error(cause, "Could not verify Google invitation identity"))?;
-    if !has_matching_google_identity {
+    if !google_identity_matches_invitation(google_email.as_deref(), &invited_email) {
         return Err(error(
             StatusCode::FORBIDDEN,
-            "Accept this invitation with Google using the same verified email address it was sent to.",
+            "Accept this invitation by signing in with Google using the exact verified email address it was sent to.",
         ));
     }
 
@@ -642,6 +647,19 @@ mod tests {
         assert_eq!(hash_token(&first).len(), 64);
         assert_ne!(hash_token(&first), first);
         assert_eq!(hash_token(&first), hash_token(&first));
+    }
+
+    #[test]
+    fn invitation_acceptance_requires_a_matching_google_verified_email() {
+        assert!(google_identity_matches_invitation(
+            Some("student@gmail.com"),
+            "STUDENT@gmail.com"
+        ));
+        assert!(!google_identity_matches_invitation(
+            Some("other@gmail.com"),
+            "student@gmail.com"
+        ));
+        assert!(!google_identity_matches_invitation(None, "student@gmail.com"));
     }
 
     #[test]
