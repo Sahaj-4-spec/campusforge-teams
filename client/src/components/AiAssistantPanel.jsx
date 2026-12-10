@@ -27,6 +27,8 @@ import ProposalReviewDrawer from "./ProposalReviewDrawer.jsx";
 
 const MODES = [
   { id: "ask", label: "Ask", icon: MessageSquare },
+  { id: "agent", label: "Agent", icon: BrainCircuit },
+  { id: "research", label: "Research", icon: BookOpen },
   { id: "summary", label: "Summary", icon: FileText },
   { id: "task_breakdown", label: "Task plan", icon: Target },
   { id: "risk_review", label: "Risk review", icon: ShieldCheck },
@@ -56,6 +58,54 @@ const STARTERS = [
   { label: "Break down a deliverable", prompt: "Propose a practical task breakdown for the next major deliverable based on the current project context. Do not create any tasks." }
 ];
 
+const MODE_STARTERS = {
+  agent: [
+    { label: "Plan my next sprint", prompt: "Act as my read-only project agent. Review the authorized project tasks, meeting notes and shared-channel discussion. Identify the highest-value next steps and return a prioritized task plan with evidence references. Do not create anything." },
+    { label: "Prepare a recovery plan", prompt: "Review overdue and high-priority work, recorded meeting decisions and shared-channel discussions. Propose a practical recovery sequence and draft follow-up tasks. Cite every source and do not change project records." }
+  ],
+  research: [
+    { label: "Research project status", prompt: "Prepare an evidence-backed internal research brief on current project status, delivery risks, recorded decisions and unresolved questions. Cite authorized boards, tasks, meeting notes and shared-channel messages. Do not use or imply public-web research." },
+    { label: "Find unresolved decisions", prompt: "Compare authorized meeting notes and shared-channel discussion. Identify decisions that are explicitly recorded, unresolved questions and proposed next steps. Separate facts from suggestions and cite sources." }
+  ],
+  meeting_summary: [
+    { label: "Summarize latest meetings", prompt: "Summarize the authorized meeting notes. Separate explicit decisions, action items, unresolved questions, owners, and dates. Cite meeting notes." }
+  ],
+  chat_summary: [
+    { label: "Summarize team decisions", prompt: "Summarize decisions and explicit action items from the authorized shared-channel messages. Separate proposals from approved decisions and cite message references." }
+  ],
+  file_summary: [
+    { label: "Summarize selected document", prompt: "Summarize the selected document. Identify its purpose, key facts, important dates, decisions, risks, and explicit action items. Cite the source [F1]." }
+  ]
+};
+
+function modeDescription(mode, previewMode) {
+  if (mode === "agent") {
+    return previewMode
+      ? "The local preview agent reviews authorized project tasks, meeting notes and shared-channel messages, then prepares deterministic follow-up suggestions. It is not a generative model and cannot change your workspace."
+      : "The project agent reviews permission-scoped workspace records and prepares a prioritized plan. Proposed tasks remain drafts until a workspace member explicitly approves them.";
+  }
+  if (mode === "research") {
+    return previewMode
+      ? "Build an internal evidence brief from authorized project, meeting and shared-channel records. This deterministic preview does not browse the public web or read private direct messages."
+      : "Create a source-linked internal research brief from authorized project, meeting and shared-channel records. Public-web research and private direct messages are not included.";
+  }
+  if (mode === "meeting_summary") return previewMode
+    ? "Inspect authorized meeting notes and recorded action items. This preview extracts recorded fields without calling a model."
+    : "Review decisions and action items from authorized meeting notes.";
+  if (mode === "chat_summary") return previewMode
+    ? "Inspect recent authorized shared-channel messages. Direct messages are excluded; this preview extracts records without calling a model."
+    : "Review recent decisions and action items from authorized shared-channel messages.";
+  if (mode === "file_summary") return previewMode
+    ? "Inspect one selected clean UTF-8 text document inside the CampusForge API. No external provider receives the file."
+    : "Summarize one selected clean text document. The file is sent only after you acknowledge the data-sharing notice.";
+  if (mode === "task_breakdown") return previewMode
+    ? "Generate deterministic follow-up suggestions from the selected project's authorized task records. Save them for human review; nothing is created automatically."
+    : "Draft a task breakdown for review. Saving creates a proposal only; task creation needs a separate approval.";
+  return previewMode
+    ? "Try the local rules-based summary and risk signals. Free-form generative reasoning requires an approved model provider."
+    : "Ask about accessible project records, request a concise summary, or draft a task plan for your team.";
+}
+
 function parseProposal(content) {
   try {
     const value = JSON.parse(content);
@@ -67,7 +117,7 @@ function parseProposal(content) {
 }
 
 function AssistantAnswer({ message, onSaveProposal, proposalSaving = false }) {
-  const proposal = message.mode === "task_breakdown" ? parseProposal(message.content) : null;
+  const proposal = ["task_breakdown", "agent"].includes(message.mode) ? parseProposal(message.content) : null;
   const proposalTasks = proposal && Array.isArray(proposal.tasks)
     ? proposal.tasks.filter((task) => task && typeof task === "object" && typeof task.title === "string").slice(0, 8)
     : [];
@@ -416,8 +466,8 @@ export default function AiAssistantPanel({ onClose, boards = [], lists = [], act
             <span className="ai-panel-brand-icon"><BrainCircuit size={20} /></span>
             <div>
               <p className="eyebrow">CAMPUSFORGE INTELLIGENCE</p>
-              <h2 id="ai-panel-title">Project assistant</h2>
-              <span className="ai-panel-subtitle"><span className={enabled ? "ai-status-dot active" : "ai-status-dot"} /> {enabled ? previewMode ? "Local preview · no provider" : "Configured · Read-only mode" : "Not configured on this environment"}</span>
+              <h2 id="ai-panel-title">AI workspace</h2>
+              <span className="ai-panel-subtitle"><span className={enabled ? "ai-status-dot active" : "ai-status-dot"} /> {enabled ? previewMode ? "Local preview · no provider" : "Connected · permission-scoped" : "Not configured on this environment"}</span>
             </div>
           </div>
           <button className="ai-proposal-review-button" type="button" onClick={async () => { setProposalActionError(""); setProposalReviewOpen(true); try { await refreshProposals(); } catch (requestError) { setProposalActionError(requestError.message || "Saved proposals are unavailable."); } }} aria-label="Review saved task proposals"><ClipboardCheck size={14} /> Review proposals ({savedProposals.filter((item) => item.status === "pending").length})</button>
@@ -478,7 +528,7 @@ export default function AiAssistantPanel({ onClose, boards = [], lists = [], act
               </select>
             </label>
           )}
-          {mode === "task_breakdown" && enabled && (
+          {["task_breakdown", "agent"].includes(mode) && enabled && (
             <label className="ai-scope-select ai-proposal-target">
               <span>Create in</span>
               <select value={proposalListId} onChange={(event) => setProposalListId(event.target.value)} aria-label="Choose where approved tasks should be created">
@@ -524,31 +574,15 @@ export default function AiAssistantPanel({ onClose, boards = [], lists = [], act
             <div className="ai-welcome-state">
               <span className="ai-welcome-icon"><Lightbulb size={21} /></span>
               <h3>What should we work through?</h3>
-              <p>{previewMode
-                ? mode === "task_breakdown"
-                  ? "Generate deterministic follow-up suggestions from the selected project's authorized task records. Save them for human review; nothing is created automatically."
-                  : mode === "meeting_summary"
-                    ? "Inspect authorized meeting notes and recorded action items. This preview extracts recorded fields without calling a model."
-                    : mode === "chat_summary"
-                      ? "Inspect recent authorized shared-channel messages. Direct messages are excluded; this preview extracts records without calling a model."
-                      : mode === "file_summary"
-                        ? "Inspect one selected clean UTF-8 text document inside the CampusForge API. No external provider receives the file."
-                        : "Try the local rules-based summary and risk signals. Free-form generative reasoning requires an approved provider."
-                : mode === "meeting_summary" ? "Review decisions and action items from authorized meeting notes." : mode === "chat_summary" ? "Review recent decisions and action items from authorized shared-channel messages." : mode === "file_summary" ? "Summarize one selected clean text document. The file is sent only after you acknowledge the data-sharing notice." : "Ask about accessible project records, request a concise summary, or draft a task plan for your team."}</p>
+              <p>{modeDescription(mode, previewMode)}</p>
               <div className="ai-starter-list">
-                {(mode === "file_summary"
-                  ? [{ label: "Summarize selected document", prompt: "Summarize the selected document. Identify its purpose, key facts, important dates, decisions, risks, and explicit action items. Cite the source [F1]." }]
-                  : mode === "meeting_summary"
-                    ? [{ label: "Summarize latest meetings", prompt: "Summarize the authorized meeting notes. Separate explicit decisions, action items, unresolved questions, owners, and dates. Cite meeting notes." }]
-                    : mode === "chat_summary"
-                      ? [{ label: "Summarize team decisions", prompt: "Summarize decisions and explicit action items from the authorized shared-channel messages. Separate proposals from approved decisions and cite message references." }]
-                      : STARTERS).map((starter) => (
+                {(MODE_STARTERS[mode] || STARTERS).map((starter) => (
                   <button type="button" className="ai-starter-button" key={starter.label} onClick={() => submitPrompt(starter.prompt)} disabled={loading}>
                     <span>{starter.label}</span><ArrowUpRight size={15} />
                   </button>
                 ))}
               </div>
-              <div className="ai-trust-note"><ShieldCheck size={14} /> Read-only context · Source references · Human-controlled actions</div>
+              <div className="ai-trust-note"><ShieldCheck size={14} /> Permission-scoped workspace tools · Source references · Human-controlled actions</div>
             </div>
           ) : (
             <div className="ai-conversation" aria-live="polite">
@@ -557,7 +591,7 @@ export default function AiAssistantPanel({ onClose, boards = [], lists = [], act
                   <div className="ai-message-avatar">{message.role === "assistant" ? <Sparkles size={15} /> : <span>You</span>}</div>
                   <div className="ai-message-main">
                     <div className="ai-message-label">{message.role === "assistant" ? message.previewMode ? "CampusForge preview assistant" : "CampusForge assistant" : "You"}</div>
-                    {message.role === "assistant" ? <AssistantAnswer message={message} onSaveProposal={message.mode === "task_breakdown" ? saveTaskProposal : undefined} proposalSaving={proposalSaving} /> : <p className="ai-user-copy">{message.content}</p>}
+                    {message.role === "assistant" ? <AssistantAnswer message={message} onSaveProposal={["task_breakdown", "agent"].includes(message.mode) ? saveTaskProposal : undefined} proposalSaving={proposalSaving} /> : <p className="ai-user-copy">{message.content}</p>}
                     {message.role === "assistant" && message.sources?.length > 0 && (
                       <div className="ai-citations">
                         <span className="ai-citations-label"><BookOpen size={12} /> Sources</span>
@@ -579,7 +613,7 @@ export default function AiAssistantPanel({ onClose, boards = [], lists = [], act
                   </div>
                 </article>
               ))}
-              {loading && <div className="ai-thinking"><LoaderCircle size={16} /> Reviewing authorized project context…</div>}
+              {loading && <div className="ai-thinking"><LoaderCircle size={16} /> {mode === "agent" ? "Agent reviewing authorized workspace records…" : mode === "research" ? "Building an evidence-backed project brief…" : "Reviewing authorized project context…"}</div>}
               <div ref={endRef} />
             </div>
           )}
@@ -605,7 +639,7 @@ export default function AiAssistantPanel({ onClose, boards = [], lists = [], act
                   submitPrompt();
                 }
               }}
-              placeholder={!enabled ? "AI is unavailable until server configuration is complete" : !privacyAcknowledged ? "Acknowledge the data-processing notice to begin…" : mode === "meeting_summary" ? "Inspect recorded meeting notes and action items…" : mode === "chat_summary" ? "Inspect recent shared-channel messages…" : mode === "file_summary" ? "Inspect the selected clean text document…" : previewMode ? "Try a local project summary or risk review…" : "Ask about tasks, priorities, or project risks…"}
+              placeholder={!enabled ? "AI is unavailable until server configuration is complete" : !privacyAcknowledged ? "Acknowledge the data-processing notice to begin…" : mode === "agent" ? "Describe the outcome you want your project agent to plan…" : mode === "research" ? "Ask an internal research question about your project…" : mode === "meeting_summary" ? "Inspect recorded meeting notes and action items…" : mode === "chat_summary" ? "Inspect recent shared-channel messages…" : mode === "file_summary" ? "Inspect the selected clean text document…" : previewMode ? "Try a local project summary or risk review…" : "Ask about tasks, priorities, or project risks…"}
               rows={2}
               maxLength={2000}
               disabled={!enabled || !privacyAcknowledged || loading}
