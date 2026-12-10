@@ -324,27 +324,47 @@ mod live_websocket_delivery_tests {
         let user_id = Uuid::new_v4();
         let workspace_id = Uuid::new_v4();
         let email = format!("realtime-{}@campusforge.test", Uuid::new_v4());
-        sqlx::query("INSERT INTO users (id,email,full_name) VALUES ($1,$2,'Realtime Integration Test')")
-            .bind(user_id)
-            .bind(&email)
-            .execute(&pool)
-            .await
-            .expect("test user should be created");
-        sqlx::query("INSERT INTO workspaces (id,name,owner_id) VALUES ($1,'Realtime Integration Test',$2)")
-            .bind(workspace_id)
-            .bind(user_id)
-            .execute(&pool)
-            .await
-            .expect("test workspace should be created");
+        let mut setup = pool.begin().await
+            .expect("the integration fixture transaction should begin");
+        sqlx::query(
+            "INSERT INTO users (id,email,full_name,email_verified_at)
+             VALUES ($1,$2,'Realtime Integration Test',NOW())",
+        )
+        .bind(user_id)
+        .bind(&email)
+        .execute(&mut *setup)
+        .await
+        .expect("test user should be created");
+        sqlx::query(
+            "INSERT INTO oauth_accounts (provider,provider_user_id,user_id,email)
+             VALUES ('github',$1,$2,$3)",
+        )
+        .bind(format!("realtime-test-{}", Uuid::new_v4()))
+        .bind(user_id)
+        .bind(&email)
+        .execute(&mut *setup)
+        .await
+        .expect("the fixture should satisfy provider-verified signup constraints");
+        sqlx::query(
+            "INSERT INTO workspaces (id,name,owner_id)
+             VALUES ($1,'Realtime Integration Test',$2)",
+        )
+        .bind(workspace_id)
+        .bind(user_id)
+        .execute(&mut *setup)
+        .await
+        .expect("test workspace should be created");
         sqlx::query(
             "INSERT INTO workspace_members (workspace_id,user_id,role)
              VALUES ($1,$2,'owner')",
         )
         .bind(workspace_id)
         .bind(user_id)
-        .execute(&pool)
+        .execute(&mut *setup)
         .await
         .expect("test workspace membership should be created");
+        setup.commit().await
+            .expect("the verified synthetic account fixture should commit");
 
         let secret = "campusforge-realtime-integration-test-signing-key-2026";
         let (token, _expires_in, session_id, expires_at) =
