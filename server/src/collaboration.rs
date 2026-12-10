@@ -1353,8 +1353,8 @@ async fn file_download(
     WorkspaceUser(user_id, workspace_id): WorkspaceUser,
     Path(file_id): Path<Uuid>,
 ) -> ApiResult<Response<axum::body::Body>> {
-    let row: Option<(String, String, String, String, i64, Option<Uuid>, Option<Uuid>, bool)> = sqlx::query_as(
-        "SELECT storage_key, original_name, media_type, scan_status, size_bytes, board_id, task_id,
+    let row: Option<(String, String, String, String, i64, Uuid, Option<Uuid>, Option<Uuid>, bool)> = sqlx::query_as(
+        "SELECT storage_key, original_name, media_type, scan_status, size_bytes, uploaded_by, board_id, task_id,
                 original_name LIKE 'campusforge-voice-%'
            FROM workspace_files WHERE id=$1 AND workspace_id=$2 AND is_deleting=FALSE",
     )
@@ -1363,7 +1363,7 @@ async fn file_download(
     .fetch_optional(&state.db)
     .await
     .map_err(|error| internal(error, "Could not load file metadata"))?;
-    let Some((storage_key, original_name, media_type, scan_status, size_bytes, board_id, task_id, is_voice_message)) = row else {
+    let Some((storage_key, original_name, media_type, scan_status, size_bytes, uploaded_by, board_id, task_id, is_voice_message)) = row else {
         return Err(fail(StatusCode::NOT_FOUND, "File not found"));
     };
 
@@ -1373,11 +1373,14 @@ async fn file_download(
         let marker = format!("CFVOICE:1:{}:%", file_id);
         let context: Option<(Option<Uuid>, Option<Uuid>)> = sqlx::query_as(
             "SELECT board_id, conversation_id FROM chat_messages
-              WHERE workspace_id=$1 AND body LIKE $2 AND deleted_at IS NULL
+              WHERE workspace_id=$1 AND body LIKE $2 AND author_id=$3
+                AND deleted_at IS NULL
+              ORDER BY created_at ASC
               LIMIT 1",
         )
         .bind(workspace_id)
         .bind(marker)
+        .bind(uploaded_by)
         .fetch_optional(&state.db)
         .await
         .map_err(|error| internal(error, "Could not verify voice message access"))?;
