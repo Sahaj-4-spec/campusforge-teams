@@ -640,6 +640,13 @@ async fn fetch_verified_profile(
     }
 }
 
+// The caller passes a profile only after provider-specific email verification.
+// Google may link to an existing same-email account because verified_google_email
+// requires Google's email_verified claim. GitHub and Discord remain unlinked automatically.
+fn may_link_google_account(provider: Provider, verified_email: &str, account_email: &str) -> bool {
+    provider == Provider::Google && verified_email.eq_ignore_ascii_case(account_email)
+}
+
 async fn find_or_create_user(
     state: &AppState,
     provider: Provider,
@@ -710,40 +717,61 @@ async fn find_or_create_user(
             "Sign-in is temporarily unavailable."
         })?;
 
-        let user = match existing_user {
-            Some(_) => {
-                return Err("A CampusForge account already uses this email. Sign in with that account first; automatic social linking is disabled.");
+        let (user, needs_identity_insert) = match existing_user {
+            Some(existing_user) if may_link_google_account(provider, &email, &existing_user.email) => {
+                let linked_google_identity: Option<String> = sqlx::query_scalar(
+                    "SELECT provider_user_id FROM oauth_accounts WHERE user_id=$1 AND provider='google'",
+                )
+                .bind(existing_user.id)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(|error| {
+                    tracing::error!(%error, "Could not check the existing Google identity");
+                    "Sign-in is temporarily unavailable."
+                })?;
+                if linked_google_identity.is_some() {
+                    return Err("A different Google account is already linked to this CampusForge account.");
+                }
+                (existing_user, true)
             }
-            None => sqlx::query_as::<_, OAuthUser>(
-                "INSERT INTO users (email, password_hash, full_name, avatar_url, email_verified_at)
-                 VALUES ($1, NULL, $2, $3, NOW())
-                 RETURNING id, email",
-            )
-            .bind(&email)
-            .bind(&full_name)
-            .bind(&profile.avatar_url)
-            .fetch_one(&mut *tx)
-            .await
-            .map_err(|error| {
-                tracing::error!(%error, "Could not create social account");
-                "An account with this email may already exist. Try signing in again."
-            })?,
+            Some(_) => {
+                return Err("A CampusForge account already uses this email. Automatic provider linking is disabled except for an exact, Google-verified email match.");
+            }
+            None => {
+                let new_user = sqlx::query_as::<_, OAuthUser>(
+                    "INSERT INTO users (email, password_hash, full_name, avatar_url, email_verified_at)
+                     VALUES ($1, NULL, $2, $3, NOW())
+                     RETURNING id, email",
+                )
+                .bind(&email)
+                .bind(&full_name)
+                .bind(&profile.avatar_url)
+                .fetch_one(&mut *tx)
+                .await
+                .map_err(|error| {
+                    tracing::error!(%error, "Could not create social account");
+                    "An account with this email may already exist. Try signing in again."
+                })?;
+                (new_user, true)
+            }
         };
 
-        sqlx::query(
-            "INSERT INTO oauth_accounts (provider, provider_user_id, user_id, email)
-             VALUES ($1, $2, $3, $4)",
-        )
-        .bind(provider.as_str())
-        .bind(&profile.provider_user_id)
-        .bind(user.id)
-        .bind(&email)
-        .execute(&mut *tx)
-        .await
-        .map_err(|error| {
-            tracing::error!(%error, "Could not save social identity");
-            "This provider is already connected to another sign-in. Contact support if this continues."
-        })?;
+        if needs_identity_insert {
+            sqlx::query(
+                "INSERT INTO oauth_accounts (provider, provider_user_id, user_id, email)
+                 VALUES ($1, $2, $3, $4)",
+            )
+            .bind(provider.as_str())
+            .bind(&profile.provider_user_id)
+            .bind(user.id)
+            .bind(&email)
+            .execute(&mut *tx)
+            .await
+            .map_err(|error| {
+                tracing::error!(%error, "Could not save social identity");
+                "This provider is already connected to another sign-in. Contact support if this continues."
+            })?;
+        }
 
         user
     };
@@ -915,6 +943,30 @@ mod tests {
             }
         };
         assert!(verified_discord_email(&unknown_verification).is_err());
+    }
+
+    #[test]
+    fn only_an_exact_google_verified_email_can_link_an_existing_account() {
+        assert!(may_link_google_account(
+            Provider::Google,
+            "student@gmail.com",
+            "STUDENT@gmail.com"
+        ));
+        assert!(!may_link_google_account(
+            Provider::Google,
+            "other@gmail.com",
+            "student@gmail.com"
+        ));
+        assert!(!may_link_google_account(
+            Provider::Github,
+            "student@gmail.com",
+            "student@gmail.com"
+        ));
+        assert!(!may_link_google_account(
+            Provider::Discord,
+            "student@gmail.com",
+            "student@gmail.com"
+        ));
     }
 
     #[test]
