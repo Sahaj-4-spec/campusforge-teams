@@ -12,7 +12,8 @@
     "test:command-search": "node --test src/lib/commandSearch.test.js",
     "test:demo": "node --test src/data/demoData.test.js",
     "test:voice-messages": "node --test src/lib/voiceMessages.test.js",
-    "test:invitations": "node --test src/lib/invitationLink.test.js"
+    "test:invitations": "node --test src/lib/invitationLink.test.js",
+    "test:board-collections": "node --test src/lib/boardCollections.test.js"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   AlertCircle,
@@ -37,13 +37,18 @@ import {
 } from "lucide-react";
 import AuthScreen from "./components/AuthScreen.jsx";
 import ThemeToggle from "./components/ThemeToggle.jsx";
-import AiAssistantPanel from "./components/AiAssistantPanel.jsx";
-import ProjectPulseDashboard from "./components/ProjectPulseDashboard.jsx";
 import {
   authApi, boardApi, clearStoredWorkspaceId, createWorkspaceSocket,
   getStoredWorkspaceId, setStoredWorkspaceId, setWorkspaceSocketBoard,
   workspaceApi, taskApi, listApi, invitationApi, notificationApi
 } from "./lib/api.js";
+
+// Keep high-churn page components from rerendering when the app shell changes.
+function useStableEvent(callback) {
+  const callbackRef = useRef(callback);
+  callbackRef.current = callback;
+  return useCallback((...args) => callbackRef.current(...args), []);
+}
 
 const projectPulseEnabled = import.meta.env.VITE_CAMPUSFORGE_PROJECT_PULSE_ENABLED === "true";
 const aiAssistantEnabled = import.meta.env.VITE_CAMPUSFORGE_AI_ENABLED === "true";
@@ -83,6 +88,8 @@ const lazyNamed = (loader, exportName) => lazy(() =>
   loader().then((module) => ({ default: module[exportName] }))
 );
 const BoardView = lazy(() => import("./components/BoardView.jsx"));
+const AiAssistantPanel = lazy(() => import("./components/AiAssistantPanel.jsx"));
+const ProjectPulseDashboard = lazy(() => import("./components/ProjectPulseDashboard.jsx"));
 const TaskDialog = lazy(() => import("./components/TaskDialog.jsx"));
 const ProjectDialog = lazy(() => import("./components/ProjectDialog.jsx"));
 const HelpPage = lazy(() => import("./components/HelpPage.jsx"));
@@ -1551,6 +1558,15 @@ export default function App() {
     }
   }
 
+  // Stable callback identities let memoized board columns/cards skip shell-only renders.
+  const stableOpenTask = useStableEvent(openTask);
+  const stableOpenNewTask = useStableEvent(openNewTask);
+  const stableQuickAddTask = useStableEvent(quickAddTask);
+  const stableMoveTask = useStableEvent(moveTask);
+  const stableCreateList = useStableEvent(createList);
+  const stableRenameList = useStableEvent(renameList);
+  const stableDeleteList = useStableEvent(deleteList);
+
   async function retryWorkspaceLoad() {
     setLoading(true);
     setLoadError("");
@@ -1573,13 +1589,13 @@ export default function App() {
             tasks={filteredBoardTasks}
             users={data.users}
             taskAssignees={data.task_assignees}
-            onOpenTask={openTask}
-            onAddTask={openNewTask}
-            onQuickAddTask={quickAddTask}
-            onMoveTask={moveTask}
-            onCreateList={createList}
-            onRenameList={renameList}
-            onDeleteList={deleteList}
+            onOpenTask={stableOpenTask}
+            onAddTask={stableOpenNewTask}
+            onQuickAddTask={stableQuickAddTask}
+            onMoveTask={stableMoveTask}
+            onCreateList={stableCreateList}
+            onRenameList={stableRenameList}
+            onDeleteList={stableDeleteList}
             canManageLists={canManageWorkspace}
             currentUserId={data.current_user_id}
             realtimeConnected={!demoMode && realtimeConnected}
@@ -1868,33 +1884,37 @@ export default function App() {
         </Suspense>
       )}
       {projectPulseEnabled && projectPulseOpen && (
-        <ProjectPulseDashboard
-          key={data.current_workspace_id}
-          onClose={() => setProjectPulseOpen(false)}
-          boards={data.boards}
-          onOpenTask={(taskId) => {
-            const task = data.tasks.find((item) => item.id === taskId);
-            if (task) {
-              setProjectPulseOpen(false);
-              openTask(task);
-            } else {
-              setNotice("This task is not in your current workspace snapshot. Refresh the workspace and try again.");
-            }
-          }}
-        />
+        <Suspense fallback={null}>
+          <ProjectPulseDashboard
+            key={data.current_workspace_id}
+            onClose={() => setProjectPulseOpen(false)}
+            boards={data.boards}
+            onOpenTask={(taskId) => {
+              const task = data.tasks.find((item) => item.id === taskId);
+              if (task) {
+                setProjectPulseOpen(false);
+                openTask(task);
+              } else {
+                setNotice("This task is not in your current workspace snapshot. Refresh the workspace and try again.");
+              }
+            }}
+          />
+        </Suspense>
       )}
       {aiAssistantOpen && (
-        <AiAssistantPanel
-          key={data.current_workspace_id}
-          onClose={() => setAiAssistantOpen(false)}
-          boards={data.boards}
-          lists={data.lists}
-          activeBoardId={activeBoardId}
-          onTaskCreated={async () => {
-            try { await refreshWorkspace(); } catch {}
-            setNotice("AI task proposal created after your approval");
-          }}
-        />
+        <Suspense fallback={null}>
+          <AiAssistantPanel
+            key={data.current_workspace_id}
+            onClose={() => setAiAssistantOpen(false)}
+            boards={data.boards}
+            lists={data.lists}
+            activeBoardId={activeBoardId}
+            onTaskCreated={async () => {
+              try { await refreshWorkspace(); } catch {}
+              setNotice("AI task proposal created after your approval");
+            }}
+          />
+        </Suspense>
       )}
       {notice && (
         <div
