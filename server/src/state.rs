@@ -36,6 +36,8 @@ pub struct AppState {
     pub instance_id: Uuid,
     /// Serializes periodic maintenance work on small preview database computes.
     pub(crate) maintenance_jobs: Arc<Mutex<()>>,
+    /// Serializes cross-instance event relays without blocking maintenance jobs.
+    pub(crate) workspace_event_publish: Arc<Mutex<()>>,
 }
 
 impl AppState {
@@ -48,6 +50,7 @@ impl AppState {
             workspace_events,
             instance_id: Uuid::new_v4(),
             maintenance_jobs: Arc::new(Mutex::new(())),
+            workspace_event_publish: Arc::new(Mutex::new(())),
         }
     }
 
@@ -143,20 +146,18 @@ impl AppState {
         let _ = self.workspace_events.send(event.clone());
 
         let db = self.db.clone();
-        let maintenance_jobs = self.maintenance_jobs.clone();
+        let workspace_event_publish = self.workspace_event_publish.clone();
         let envelope = WorkspaceEventEnvelopeOwned {
             origin_instance_id: self.instance_id,
             event,
         };
         let Ok(payload) = serde_json::to_string(&envelope) else { return; };
         tokio::spawn(async move {
-            // Many task/notification updates can publish at once. Serialize the
-            // cross-instance relay writes so a burst cannot exhaust the small
-            // preview DB pool or starve HTTP health checks.
-            let _maintenance_guard = maintenance_jobs.lock().await;
+            // Serialize only relay writes; housekeeping must not delay collaboration events.
+            let _publish_guard = workspace_event_publish.lock().await;
             if let Err(error) = sqlx::query("SELECT pg_notify('campusforge_workspace_events',$1)")
                 .bind(payload)
-                .execute(&db)
+                .fetch_one(&db)
                 .await
             {
                 tracing::warn!(%error, "Could not publish workspace event through PostgreSQL");
@@ -174,9 +175,9 @@ struct WorkspaceEventEnvelopeOwned {
 /// Relay cross-instance workspace notifications into the local WebSocket
 /// broadcast channel. PostgreSQL NOTIFY is a signal only; persistent data
 /// remains in PostgreSQL and clients reload through the authorized REST API.
-pub async fn run_postgres_workspace_listener(state: AppState) {
+pub async fn run_postgres_workspace_listener(state: AppState, listener_database_url: String) {
     let mut listener = loop {
-        match PgListener::connect_with(&state.db).await {
+        match PgListener::connect(&listener_database_url).await {
             Ok(mut listener) => {
                 match listener.listen("campusforge_workspace_events").await {
                     Ok(()) => break listener,
@@ -208,7 +209,7 @@ pub async fn run_postgres_workspace_listener(state: AppState) {
                 tracing::warn!(%error, "Workspace event listener disconnected; reconnecting");
                 tokio::time::sleep(std::time::Duration::from_secs(2)).await;
                 loop {
-                    match PgListener::connect_with(&state.db).await {
+                    match PgListener::connect(&listener_database_url).await {
                         Ok(mut next) => match next.listen("campusforge_workspace_events").await {
                             Ok(()) => { listener = next; break; }
                             Err(error) => tracing::error!(%error, "Could not restore workspace event subscription"),
