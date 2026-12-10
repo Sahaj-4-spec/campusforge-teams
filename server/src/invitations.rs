@@ -148,19 +148,11 @@ async fn list_invitations(
 }
 
 
-fn invitation_url(token: &str) -> Option<String> {
-    let origin = std::env::var("FRONTEND_REDIRECT_ORIGIN")
-        .ok()
-        .or_else(|| {
-            std::env::var("FRONTEND_ORIGIN").ok().and_then(|value| {
-                value.split(',').next().map(|entry| entry.trim().to_owned())
-            })
-        })
-        .filter(|value| !value.is_empty())?;
-
+fn invitation_url_for_origin(origin: &str, token: &str, production: bool) -> Option<String> {
+    if token.len() != 64 || !token.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return None;
+    }
     let mut url = Url::parse(origin.trim_end_matches('/')).ok()?;
-    let production = std::env::var("CAMPUSFORGE_ENV")
-        .is_ok_and(|value| value.eq_ignore_ascii_case("production"));
     if url.host_str().is_none()
         || !url.username().is_empty()
         || url.password().is_some()
@@ -180,6 +172,20 @@ fn invitation_url(token: &str) -> Option<String> {
     url.set_query(None);
     url.set_fragment(Some(&format!("invite={token}")));
     Some(url.to_string())
+}
+
+fn invitation_url(token: &str) -> Option<String> {
+    let origin = std::env::var("FRONTEND_REDIRECT_ORIGIN")
+        .ok()
+        .or_else(|| {
+            std::env::var("FRONTEND_ORIGIN").ok().and_then(|value| {
+                value.split(',').next().map(|entry| entry.trim().to_owned())
+            })
+        })
+        .filter(|value| !value.is_empty())?;
+    let production = std::env::var("CAMPUSFORGE_ENV")
+        .is_ok_and(|value| value.eq_ignore_ascii_case("production"));
+    invitation_url_for_origin(&origin, token, production)
 }
 
 async fn create_invitation(
@@ -647,6 +653,18 @@ mod tests {
         assert_eq!(hash_token(&first).len(), 64);
         assert_ne!(hash_token(&first), first);
         assert_eq!(hash_token(&first), hash_token(&first));
+    }
+
+    #[test]
+    fn invitation_links_put_only_a_single_use_token_in_the_fragment() {
+        let token = "0123456789abcdef".repeat(4);
+        let link = invitation_url_for_origin("https://campusforge.example/", &token, true)
+            .expect("a valid HTTPS invitation origin should be accepted");
+        let url = Url::parse(&link).expect("the invitation link should be a valid URL");
+        assert_eq!(url.query(), None);
+        assert_eq!(url.fragment(), Some(format!("invite={token}").as_str()));
+        assert!(invitation_url_for_origin("http://campusforge.example", &token, true).is_none());
+        assert!(invitation_url_for_origin("https://user:password@campusforge.example", &token, true).is_none());
     }
 
     #[test]
