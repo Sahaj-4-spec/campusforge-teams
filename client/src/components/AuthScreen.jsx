@@ -64,16 +64,20 @@ function friendlyOAuthError(value) {
   return message || "Authentication failed. Please try again.";
 }
 
-export default function AuthScreen({ onAuthenticated, onTryDemo }) {
+export default function AuthScreen({ onAuthenticated, onTryDemo, notice = "" }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [busyProvider, setBusyProvider] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useState(notice);
   const [fieldErrors, setFieldErrors] = useState({});
   const [providerAvailability, setProviderAvailability] = useState(null);
   const providersLoading = providerAvailability === null;
+
+  useEffect(() => {
+    if (notice) setError(notice);
+  }, [notice]);
 
   useEffect(() => {
     let cancelled = false;
