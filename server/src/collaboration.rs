@@ -177,9 +177,8 @@ async fn scan_upload(path: &PathBuf) -> Result<&'static str, String> {
     Err("Malware scanner returned an unexpected response".to_string())
 }
 
-async fn validate_upload_content(path: &PathBuf, extension: &str) -> Result<(), String> {
-    let bytes = tokio::fs::read(path).await.map_err(|error| error.to_string())?;
-    let matches = match extension {
+fn upload_content_matches(extension: &str, bytes: &[u8]) -> bool {
+    match extension {
         "pdf" => bytes.starts_with(b"%PDF-"),
         "png" => bytes.starts_with(b"\x89PNG\r\n\x1a\n"),
         "jpg" | "jpeg" => bytes.starts_with(&[0xff, 0xd8, 0xff]),
@@ -187,9 +186,20 @@ async fn validate_upload_content(path: &PathBuf, extension: &str) -> Result<(), 
         "webp" => bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP",
         "zip" | "docx" | "xlsx" | "pptx" => bytes.starts_with(b"PK\x03\x04"),
         "doc" | "xls" | "ppt" => bytes.starts_with(&[0xd0,0xcf,0x11,0xe0,0xa1,0xb1,0x1a,0xe1]),
-        _ => std::str::from_utf8(&bytes).is_ok(),
-    };
-    if matches { Ok(()) } else { Err("The file content does not match its extension".to_string()) }
+        "webm" => bytes.starts_with(b"\x1a\x45\xdf\xa3"),
+        "ogg" => bytes.starts_with(b"OggS"),
+        "mp4" | "m4a" => bytes.len() >= 12 && &bytes[4..8] == b"ftyp",
+        _ => std::str::from_utf8(bytes).is_ok(),
+    }
+}
+
+async fn validate_upload_content(path: &PathBuf, extension: &str) -> Result<(), String> {
+    let bytes = tokio::fs::read(path).await.map_err(|error| error.to_string())?;
+    if upload_content_matches(extension, &bytes) {
+        Ok(())
+    } else {
+        Err("The file content does not match its extension".to_string())
+    }
 }
 
 async fn reserve_workspace_storage(
@@ -1110,6 +1120,7 @@ async fn files_list(
         "SELECT id, workspace_id, board_id, task_id, uploaded_by, original_name, media_type,
                 size_bytes, checksum_sha256, scan_status, created_at
          FROM workspace_files wf WHERE workspace_id=$1 AND is_deleting=FALSE
+           AND original_name NOT LIKE 'campusforge-voice-%'
            AND (board_id IS NULL OR EXISTS(SELECT 1 FROM board_members bm WHERE bm.board_id=wf.board_id AND bm.user_id=$2)
              OR EXISTS(SELECT 1 FROM workspace_members wm WHERE wm.workspace_id=wf.workspace_id AND wm.user_id=$2 AND wm.role IN ('owner','admin')))
            AND (task_id IS NULL OR EXISTS(SELECT 1 FROM tasks t JOIN lists l ON l.id=t.list_id JOIN board_members bm ON bm.board_id=l.board_id WHERE t.id=wf.task_id AND bm.user_id=$2)
@@ -1225,6 +1236,9 @@ async fn files_upload(
         "doc" => "application/msword",
         "xls" => "application/vnd.ms-excel",
         "ppt" => "application/vnd.ms-powerpoint",
+        "webm" => "audio/webm",
+        "ogg" => "audio/ogg",
+        "mp4" | "m4a" => "audio/mp4",
         "txt" | "md" | "csv" | "json" | "rs" | "py" | "js" | "ts" | "jsx" | "tsx" |
         "java" | "c" | "cpp" | "h" | "css" | "sql" | "go" | "html" | "xml" | "yaml" | "yml" =>
             "text/plain; charset=utf-8",
@@ -1233,6 +1247,9 @@ async fn files_upload(
 
     validate_upload_content(&temporary.path, &extension).await
         .map_err(|message| fail(StatusCode::BAD_REQUEST, message))?;
+    if normalized_media_type.starts_with("audio/") && size_bytes > 2 * 1024 * 1024 {
+        return Err(fail(StatusCode::PAYLOAD_TOO_LARGE, "Voice messages must not exceed 2 MB"));
+    }
     let scan_status = scan_upload(&temporary.path).await.map_err(|message| {
         tracing::warn!(workspace_id=%workspace_id, %message, "Workspace upload did not pass malware scanning");
         fail(StatusCode::UNPROCESSABLE_ENTITY, message)
@@ -1310,20 +1327,61 @@ async fn file_download(
     WorkspaceUser(user_id, workspace_id): WorkspaceUser,
     Path(file_id): Path<Uuid>,
 ) -> ApiResult<Response<axum::body::Body>> {
-    let row: Option<(String, String, String, String, i64, Option<Uuid>, Option<Uuid>)> = sqlx::query_as(
-        "SELECT storage_key, original_name, media_type, scan_status, size_bytes, board_id, task_id FROM workspace_files WHERE id=$1 AND workspace_id=$2 AND is_deleting=FALSE",
+    let row: Option<(String, String, String, String, i64, Option<Uuid>, Option<Uuid>, bool)> = sqlx::query_as(
+        "SELECT storage_key, original_name, media_type, scan_status, size_bytes, board_id, task_id,
+                original_name LIKE 'campusforge-voice-%'
+           FROM workspace_files WHERE id=$1 AND workspace_id=$2 AND is_deleting=FALSE",
     )
     .bind(file_id)
     .bind(workspace_id)
     .fetch_optional(&state.db)
     .await
     .map_err(|error| internal(error, "Could not load file metadata"))?;
-    let Some((storage_key, original_name, media_type, scan_status, size_bytes, board_id, task_id)) = row else {
+    let Some((storage_key, original_name, media_type, scan_status, size_bytes, board_id, task_id, is_voice_message)) = row else {
         return Err(fail(StatusCode::NOT_FOUND, "File not found"));
     };
 
-    if let Some(board_id)=board_id { board_in_workspace(&state,user_id,board_id,workspace_id).await?; }
-    if let Some(task_id)=task_id { task_in_workspace(&state,user_id,task_id,workspace_id,false).await?; }
+    if is_voice_message {
+        // Voice objects are private chat attachments, not general workspace files.
+        // A pending upload cannot be downloaded until its chat message is committed.
+        let marker = format!("CFVOICE:1:{}:%", file_id);
+        let context: Option<(Option<Uuid>, Option<Uuid>)> = sqlx::query_as(
+            "SELECT board_id, conversation_id FROM chat_messages
+              WHERE workspace_id=$1 AND body LIKE $2 AND deleted_at IS NULL
+              LIMIT 1",
+        )
+        .bind(workspace_id)
+        .bind(marker)
+        .fetch_optional(&state.db)
+        .await
+        .map_err(|error| internal(error, "Could not verify voice message access"))?;
+        let Some((voice_board_id, conversation_id)) = context else {
+            return Err(fail(StatusCode::NOT_FOUND, "Voice message not found"));
+        };
+        if let Some(conversation_id) = conversation_id {
+            let participant: bool = sqlx::query_scalar(
+                "SELECT EXISTS(
+                    SELECT 1 FROM chat_conversations
+                     WHERE id=$1 AND workspace_id=$2
+                       AND (participant_low=$3 OR participant_high=$3)
+                )",
+            )
+            .bind(conversation_id)
+            .bind(workspace_id)
+            .bind(user_id)
+            .fetch_one(&state.db)
+            .await
+            .map_err(|error| internal(error, "Could not verify private voice message access"))?;
+            if !participant {
+                return Err(fail(StatusCode::NOT_FOUND, "Voice message not found"));
+            }
+        } else if let Some(board_id) = voice_board_id {
+            board_in_workspace(&state,user_id,board_id,workspace_id).await?;
+        }
+    } else {
+        if let Some(board_id)=board_id { board_in_workspace(&state,user_id,board_id,workspace_id).await?; }
+        if let Some(task_id)=task_id { task_in_workspace(&state,user_id,task_id,workspace_id,false).await?; }
+    }
     if scan_status == "infected" || (std::env::var("CAMPUSFORGE_REQUIRE_MALWARE_SCAN").ok().is_some_and(|value| value.eq_ignore_ascii_case("true")) && scan_status != "clean") {
         return Err(fail(StatusCode::LOCKED, "File download is unavailable until malware scanning passes"));
     }
