@@ -554,6 +554,19 @@ async fn direct_message_send(
     Ok((StatusCode::CREATED,Json(message)))
 }
 
+fn voice_attachment_file_id(body: &str) -> Option<Uuid> {
+    let mut parts = body.split(':');
+    if parts.next() != Some("CFVOICE") || parts.next() != Some("1") {
+        return None;
+    }
+    let file_id = Uuid::parse_str(parts.next()?).ok()?;
+    let duration = parts.next()?.parse::<i16>().ok()?;
+    if parts.next().is_some() || !(1..=90).contains(&duration) {
+        return None;
+    }
+    Some(file_id)
+}
+
 #[derive(Debug, Deserialize)]
 struct MessageEditInput { body: String }
 async fn chat_message_update(
@@ -565,12 +578,15 @@ async fn chat_message_update(
     let body=input.body.trim();
     if body.is_empty()||body.chars().count()>4000 { return Err(fail(StatusCode::BAD_REQUEST,"Message must be between 1 and 4000 characters")); }
     let mut tx=state.db.begin().await.map_err(|e|internal(e,"Could not begin message edit"))?;
-    let row: Option<(Option<Uuid>,Option<Uuid>,Uuid)> = sqlx::query_as(
-        "SELECT board_id,conversation_id,author_id FROM chat_messages WHERE id=$1 AND workspace_id=$2 AND deleted_at IS NULL FOR UPDATE",
+    let row: Option<(Option<Uuid>,Option<Uuid>,Uuid,String)> = sqlx::query_as(
+        "SELECT board_id,conversation_id,author_id,body FROM chat_messages WHERE id=$1 AND workspace_id=$2 AND deleted_at IS NULL FOR UPDATE",
     ).bind(message_id).bind(workspace_id).fetch_optional(&mut *tx).await
       .map_err(|e|internal(e,"Could not load message"))?;
-    let Some((board_id,conversation_id,author_id))=row else { return Err(fail(StatusCode::NOT_FOUND,"Message not found")); };
+    let Some((board_id,conversation_id,author_id,current_body))=row else { return Err(fail(StatusCode::NOT_FOUND,"Message not found")); };
     if author_id!=user_id { return Err(fail(StatusCode::FORBIDDEN,"Only the message author can edit this message")); }
+    if voice_attachment_file_id(&current_body).is_some() {
+        return Err(fail(StatusCode::BAD_REQUEST,"Voice messages cannot be edited"));
+    }
     let private_recipient = if let Some(conversation_id)=conversation_id {
         let participants:Option<(Uuid,Uuid)>=sqlx::query_as(
             "SELECT participant_low,participant_high FROM chat_conversations WHERE id=$1 AND workspace_id=$2
@@ -605,12 +621,12 @@ async fn chat_message_delete(
     Path(message_id): Path<Uuid>,
 ) -> ApiResult<StatusCode> {
     let mut tx=state.db.begin().await.map_err(|e|internal(e,"Could not begin message deletion"))?;
-    let row:Option<(Option<Uuid>,Option<Uuid>,Uuid)>=sqlx::query_as(
-        "SELECT board_id,conversation_id,author_id FROM chat_messages
+    let row:Option<(Option<Uuid>,Option<Uuid>,Uuid,String)>=sqlx::query_as(
+        "SELECT board_id,conversation_id,author_id,body FROM chat_messages
           WHERE id=$1 AND workspace_id=$2 AND deleted_at IS NULL FOR UPDATE",
     ).bind(message_id).bind(workspace_id).fetch_optional(&mut *tx).await
       .map_err(|e|internal(e,"Could not load message before deletion"))?;
-    let Some((board_id,conversation_id,author_id))=row else {
+    let Some((board_id,conversation_id,author_id,message_body))=row else {
         return Err(fail(StatusCode::NOT_FOUND,"Message not found"));
     };
     let role:Option<String>=sqlx::query_scalar(
@@ -632,6 +648,21 @@ async fn chat_message_delete(
         }
         None
     };
+    if let Some(file_id) = voice_attachment_file_id(&message_body) {
+        // Mark the private audio object for the existing retryable file-cleanup worker.
+        sqlx::query(
+            "UPDATE workspace_files
+                SET is_deleting=TRUE, delete_after=NOW(), delete_error=NULL
+              WHERE id=$1 AND workspace_id=$2
+                AND original_name LIKE 'campusforge-voice-%'
+                AND is_deleting=FALSE",
+        )
+        .bind(file_id)
+        .bind(workspace_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e|internal(e,"Could not queue voice attachment cleanup"))?;
+    }
     sqlx::query("UPDATE chat_messages SET deleted_at=NOW(),body='This message was deleted',is_pinned=FALSE WHERE id=$1")
         .bind(message_id).execute(&mut *tx).await.map_err(|e|internal(e,"Could not delete message"))?;
     tx.commit().await.map_err(|e|internal(e,"Could not commit message deletion"))?;
@@ -1453,4 +1484,27 @@ pub fn router() -> Router<AppState> {
         .route("/chat/pinned",get(pinned_messages))
         .route("/meeting-notes/{note_id}/action-items",get(action_items_list).post(action_item_create))
         .route("/meeting-action-items/{item_id}",patch(action_item_update).delete(action_item_delete))
+}
+
+#[cfg(test)]
+mod voice_attachment_reference_tests {
+    use super::voice_attachment_file_id;
+    use uuid::Uuid;
+
+    #[test]
+    fn parses_valid_voice_attachment_reference() {
+        let id = Uuid::new_v4();
+        let body = format!("CFVOICE:1:{id}:42");
+        assert_eq!(voice_attachment_file_id(&body), Some(id));
+    }
+
+    #[test]
+    fn rejects_invalid_voice_attachment_references() {
+        let id = Uuid::new_v4();
+        assert_eq!(voice_attachment_file_id("ordinary chat text"), None);
+        assert_eq!(voice_attachment_file_id(&format!("CFVOICE:2:{id}:42")), None);
+        assert_eq!(voice_attachment_file_id(&format!("CFVOICE:1:{id}:0")), None);
+        assert_eq!(voice_attachment_file_id(&format!("CFVOICE:1:{id}:91")), None);
+        assert_eq!(voice_attachment_file_id(&format!("CFVOICE:1:{id}:42:extra")), None);
+    }
 }
