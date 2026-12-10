@@ -1485,7 +1485,9 @@ async fn file_delete(
         .execute(&mut *tx).await.map_err(|error|internal(error,"Could not record file deletion audit"))?;
     tx.commit().await.map_err(|error|internal(error,"Could not save file deletion request"))?;
 
-    state.publish_workspace_event(workspace_id, None, "file_deletion_queued", "queued workspace file deletion");
+    if !original_name.starts_with("campusforge-voice-") {
+        state.publish_workspace_event(workspace_id, None, "file_deletion_queued", "queued workspace file deletion");
+    }
     Ok(StatusCode::ACCEPTED)
 }
 
