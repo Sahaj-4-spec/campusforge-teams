@@ -230,6 +230,14 @@ export const filesApi = {
     const response = await authorizedFetch("/api/files/" + encodeURIComponent(fileId) + "/preview", { accept: "*/*" });
     return URL.createObjectURL(await response.blob());
   },
+  audioUrl: async (fileId) => {
+    const response = await authorizedFetch("/api/files/" + encodeURIComponent(fileId) + "/download", { accept: "audio/*" });
+    const blob = await response.blob();
+    if (!blob.type.startsWith("audio/")) {
+      throw new Error("This attachment is not a supported audio message.");
+    }
+    return URL.createObjectURL(blob);
+  },
   upload: async (formData) => {
     const response = await authorizedFetch("/api/files", { method: "POST", body: formData });
     return response.json();
