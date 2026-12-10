@@ -319,7 +319,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     })? {
         tracing::info!("S3-compatible object storage PUT/GET/DELETE verification passed");
     }
-    let state = AppState::new(pool, jwt_secret, storage);
+    let realtime_listener_database_url = db::session_affine_database_url(&database_url)?;
+    let workspace_event_db = db::connect_session_affine(&realtime_listener_database_url).await?;
+    if realtime_listener_database_url != database_url {
+        tracing::info!("Using the direct Neon endpoint for PostgreSQL LISTEN/NOTIFY");
+    }
+    tracing::info!("Dedicated direct PostgreSQL pool ready for workspace event publishing");
+
+    let state = AppState::new_with_notification_db(pool, workspace_event_db, jwt_secret, storage);
     let rate_limit_state = state.clone();
     tokio::spawn(async move { state::run_rate_limit_cleanup(rate_limit_state).await; });
     let session_cleanup_state = state.clone();
@@ -340,10 +347,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     tokio::spawn(async move {
         roadmap::run_roadmap_jobs(roadmap_state).await;
     });
-    let realtime_listener_database_url = db::session_affine_database_url(&database_url)?;
-    if realtime_listener_database_url != database_url {
-        tracing::info!("Using the direct Neon endpoint for PostgreSQL LISTEN/NOTIFY");
-    }
     let realtime_state = state.clone();
     tokio::spawn(async move {
         state::run_postgres_workspace_listener(
