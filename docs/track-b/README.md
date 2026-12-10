@@ -48,7 +48,9 @@ This file establishes the initial product and engineering boundary. The read-onl
 - Disabled HTTP redirects and require HTTPS provider endpoints, except loopback HTTP for local development.
 - Normalized provider failures and reject empty or oversized responses.
 
-**Still required outside the codebase:** select an AI provider, approve its data-processing/retention/training terms and data residency, set a real spend ceiling based on the selected model's pricing, inject a server-side credential, and verify a live provider request. No provider key is committed or sent to the frontend. The global environment kill switch remains off by default.
+**Local model option:** the existing adapter can connect to an Ollama instance running beside the CampusForge Rust API in local development. This uses loopback HTTP without a vendor API key; hosted Render cannot reach a model on a user's laptop through `localhost`. See [Local model setup](LOCAL_MODEL_SETUP.md) for the safe development configuration and hosted-network boundary.
+
+**Still required outside the codebase for hosted model use:** choose whether to use a secured self-hosted model gateway or an approved external provider, review data-processing/retention terms and data residency, set a spend ceiling where applicable, configure server-side access credentials, and verify live model behavior. No provider key is committed or sent to the frontend. The global environment kill switch remains off by default.
 
 ### B2 — Authorized context retrieval
 
