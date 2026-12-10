@@ -653,12 +653,13 @@ async fn chat_message_delete(
         sqlx::query(
             "UPDATE workspace_files
                 SET is_deleting=TRUE, delete_after=NOW(), delete_error=NULL
-              WHERE id=$1 AND workspace_id=$2
+              WHERE id=$1 AND workspace_id=$2 AND uploaded_by=$3
                 AND original_name LIKE 'campusforge-voice-%'
                 AND is_deleting=FALSE",
         )
         .bind(file_id)
         .bind(workspace_id)
+        .bind(author_id)
         .execute(&mut *tx)
         .await
         .map_err(|e|internal(e,"Could not queue voice attachment cleanup"))?;
