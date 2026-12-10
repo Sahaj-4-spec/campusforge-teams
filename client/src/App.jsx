@@ -37,8 +37,6 @@ import {
 } from "lucide-react";
 import AuthScreen from "./components/AuthScreen.jsx";
 import ThemeToggle from "./components/ThemeToggle.jsx";
-import AiAssistantPanel from "./components/AiAssistantPanel.jsx";
-import ProjectPulseDashboard from "./components/ProjectPulseDashboard.jsx";
 import {
   authApi, boardApi, clearStoredWorkspaceId, createWorkspaceSocket,
   getStoredWorkspaceId, setStoredWorkspaceId, setWorkspaceSocketBoard,
@@ -90,6 +88,8 @@ const lazyNamed = (loader, exportName) => lazy(() =>
   loader().then((module) => ({ default: module[exportName] }))
 );
 const BoardView = lazy(() => import("./components/BoardView.jsx"));
+const AiAssistantPanel = lazy(() => import("./components/AiAssistantPanel.jsx"));
+const ProjectPulseDashboard = lazy(() => import("./components/ProjectPulseDashboard.jsx"));
 const TaskDialog = lazy(() => import("./components/TaskDialog.jsx"));
 const ProjectDialog = lazy(() => import("./components/ProjectDialog.jsx"));
 const HelpPage = lazy(() => import("./components/HelpPage.jsx"));
@@ -1884,33 +1884,37 @@ export default function App() {
         </Suspense>
       )}
       {projectPulseEnabled && projectPulseOpen && (
-        <ProjectPulseDashboard
-          key={data.current_workspace_id}
-          onClose={() => setProjectPulseOpen(false)}
-          boards={data.boards}
-          onOpenTask={(taskId) => {
-            const task = data.tasks.find((item) => item.id === taskId);
-            if (task) {
-              setProjectPulseOpen(false);
-              openTask(task);
-            } else {
-              setNotice("This task is not in your current workspace snapshot. Refresh the workspace and try again.");
-            }
-          }}
-        />
+        <Suspense fallback={null}>
+          <ProjectPulseDashboard
+            key={data.current_workspace_id}
+            onClose={() => setProjectPulseOpen(false)}
+            boards={data.boards}
+            onOpenTask={(taskId) => {
+              const task = data.tasks.find((item) => item.id === taskId);
+              if (task) {
+                setProjectPulseOpen(false);
+                openTask(task);
+              } else {
+                setNotice("This task is not in your current workspace snapshot. Refresh the workspace and try again.");
+              }
+            }}
+          />
+        </Suspense>
       )}
       {aiAssistantOpen && (
-        <AiAssistantPanel
-          key={data.current_workspace_id}
-          onClose={() => setAiAssistantOpen(false)}
-          boards={data.boards}
-          lists={data.lists}
-          activeBoardId={activeBoardId}
-          onTaskCreated={async () => {
-            try { await refreshWorkspace(); } catch {}
-            setNotice("AI task proposal created after your approval");
-          }}
-        />
+        <Suspense fallback={null}>
+          <AiAssistantPanel
+            key={data.current_workspace_id}
+            onClose={() => setAiAssistantOpen(false)}
+            boards={data.boards}
+            lists={data.lists}
+            activeBoardId={activeBoardId}
+            onTaskCreated={async () => {
+              try { await refreshWorkspace(); } catch {}
+              setNotice("AI task proposal created after your approval");
+            }}
+          />
+        </Suspense>
       )}
       {notice && (
         <div
