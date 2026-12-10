@@ -1263,6 +1263,9 @@ async fn files_upload(
     };
     validate_upload_purpose(voice_message_upload, original_name.trim(), normalized_media_type)
         .map_err(|message| fail(StatusCode::BAD_REQUEST, message))?;
+    if voice_message_upload && task_id.is_some() {
+        return Err(fail(StatusCode::BAD_REQUEST, "Voice messages can only be attached to chats"));
+    }
 
     validate_upload_content(&temporary.path, &extension).await
         .map_err(|message| fail(StatusCode::BAD_REQUEST, message))?;
@@ -1834,10 +1837,39 @@ struct PendingFileDeletion {
 /// before making remote object-storage calls. If this process exits, the lease
 /// expires and another worker can safely retry the idempotent delete.
 async fn cleanup_pending_files(state: &AppState) {
-    // Claim a bounded batch atomically, then release the gate and connection
-    // before making remote object-storage calls.
+    // Expire orphaned voice recordings: the upload is a short-lived precursor
+    // to a chat message, not a standalone shared file. If the browser closes
+    // between upload and send, remove that object after a conservative grace period.
     let rows = {
         let _maintenance_guard = state.maintenance_jobs.lock().await;
+        if let Err(error) = sqlx::query(
+            "WITH stale AS (
+                 SELECT wf.id
+                   FROM workspace_files wf
+                  WHERE wf.original_name LIKE 'campusforge-voice-%'
+                    AND wf.is_deleting=FALSE
+                    AND wf.created_at < NOW() - INTERVAL '30 minutes'
+                    AND NOT EXISTS (
+                        SELECT 1
+                          FROM chat_messages cm
+                         WHERE cm.workspace_id=wf.workspace_id
+                           AND cm.deleted_at IS NULL
+                           AND cm.body LIKE ('CFVOICE:1:' || wf.id::text || ':%')
+                    )
+                  ORDER BY wf.created_at
+                  LIMIT 10
+                  FOR UPDATE SKIP LOCKED
+             )
+             UPDATE workspace_files files
+                SET is_deleting=TRUE, delete_after=NOW(), delete_error=NULL
+               FROM stale
+              WHERE files.id=stale.id",
+        )
+        .execute(&state.db)
+        .await {
+            tracing::warn!(%error, "Could not queue expired unattached voice recordings for cleanup");
+        }
+
         match sqlx::query_as::<_, PendingFileDeletion>(
             "WITH due AS (
                  SELECT id
