@@ -679,20 +679,6 @@ async fn calendar_delete(
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[derive(Debug, Serialize, FromRow)]
-struct NotificationRow {
-    id: Uuid,
-    workspace_id: Uuid,
-    actor_user_id: Option<Uuid>,
-    notification_type: String,
-    title: String,
-    body: String,
-    resource_type: Option<String>,
-    resource_id: Option<Uuid>,
-    read_at: Option<chrono::DateTime<Utc>>,
-    created_at: chrono::DateTime<Utc>,
-}
-
 #[derive(Debug, Deserialize)]
 struct NotificationQuery {
     before: Option<chrono::DateTime<Utc>>,
@@ -705,191 +691,136 @@ async fn notifications_list(
     Query(query): Query<NotificationQuery>,
 ) -> ApiResult<Json<Value>> {
     let limit = query.limit.unwrap_or(50).clamp(1, 100);
-    let mut transaction = state.db.begin().await
-        .map_err(|error| internal(error, "Could not begin notification read"))?;
-    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
-        .execute(&mut *transaction)
-        .await
-        .map_err(|error| internal(error, "Could not set notification snapshot"))?;
-    let rows = sqlx::query_as::<_, NotificationRow>(
-        "SELECT n.id, n.workspace_id, n.actor_user_id, n.notification_type, n.title, n.body,
-                n.resource_type, n.resource_id, n.read_at, n.created_at
-         FROM notifications n
-         LEFT JOIN workspace_members wm
-           ON wm.workspace_id=n.workspace_id AND wm.user_id=n.recipient_user_id
-         WHERE n.recipient_user_id=$1
-           AND (
-                (n.board_id IS NOT NULL AND wm.user_id IS NOT NULL AND EXISTS(
-                    SELECT 1 FROM boards b
-                     WHERE b.id=n.board_id AND b.workspace_id=n.workspace_id
-                       AND (
-                            wm.role IN ('owner','admin')
-                            OR EXISTS(SELECT 1 FROM board_members bm WHERE bm.board_id=b.id AND bm.user_id=$1)
-                       )
-                )
+    // Both the notification page and unread count share one statement snapshot.
+    // NOT MATERIALIZED lets PostgreSQL optimize the page and unread paths separately,
+    // including their recipient/created and partial unread indexes.
+    let (items, unread, oldest_created_at, page_count): (
+        sqlx::types::Json<Value>,
+        i64,
+        Option<chrono::DateTime<Utc>>,
+        i64,
+    ) = sqlx::query_as(
+        "WITH eligible AS NOT MATERIALIZED (
+             SELECT n.id, n.workspace_id, n.actor_user_id, n.notification_type, n.title, n.body,
+                    n.resource_type, n.resource_id, n.read_at, n.created_at
+               FROM notifications n
+               LEFT JOIN workspace_members wm
+                 ON wm.workspace_id=n.workspace_id AND wm.user_id=n.recipient_user_id
+              WHERE n.recipient_user_id=$1
                 AND (
-                    n.notification_type NOT IN ('calendar_invitation','calendar_reminder')
-                    OR (
-                        n.resource_type='calendar_event'
-                        AND EXISTS (
-                            SELECT 1 FROM calendar_events e
-                            JOIN calendar_event_attendees a ON a.event_id=e.id
-                             WHERE e.id=n.resource_id AND e.workspace_id=n.workspace_id
-                               AND e.board_id=n.board_id AND a.user_id=$1
-                               AND a.response <> 'declined'
-                        )
-                    )
-                ))
-                OR (n.notification_type='workspace_invitation' AND EXISTS(
-                    SELECT 1 FROM invitations i JOIN users u ON lower(u.email)=lower(i.email)
-                     WHERE i.id=n.resource_id AND i.workspace_id=n.workspace_id
-                       AND u.id=$1 AND i.revoked_at IS NULL AND i.expires_at>NOW()
-                ))
-                OR (
-                    n.board_id IS NULL
-                    AND EXISTS(SELECT 1 FROM workspace_members active_member
-                                WHERE active_member.workspace_id=n.workspace_id AND active_member.user_id=$1)
-                    AND (
-                        (
-                            n.notification_type IN ('calendar_invitation','calendar_reminder')
-                            AND n.resource_type='calendar_event'
-                            AND EXISTS (
-                                SELECT 1 FROM calendar_events e
-                                JOIN calendar_event_attendees a ON a.event_id=e.id
-                                 WHERE e.id=n.resource_id AND e.workspace_id=n.workspace_id
-                                   AND e.board_id IS NULL AND a.user_id=$1
-                                   AND a.response <> 'declined'
+                     (n.board_id IS NOT NULL AND wm.user_id IS NOT NULL AND EXISTS(
+                         SELECT 1 FROM boards b
+                          WHERE b.id=n.board_id AND b.workspace_id=n.workspace_id
+                            AND (
+                                 wm.role IN ('owner','admin')
+                                 OR EXISTS(SELECT 1 FROM board_members bm WHERE bm.board_id=b.id AND bm.user_id=$1)
                             )
-                        )
-                        OR (
-                            n.notification_type='task_assigned'
-                            AND n.resource_type='meeting_action_item'
-                            AND EXISTS (
-                                SELECT 1 FROM meeting_note_action_items ai
-                                JOIN meeting_notes mn ON mn.id=ai.meeting_note_id
-                                 WHERE ai.id=n.resource_id AND ai.workspace_id=n.workspace_id
-                                   AND ai.assigned_to=$1 AND mn.board_id IS NULL
-                            )
-                        )
-                        OR (
-                            n.notification_type='mention'
-                            AND n.resource_type='chat_message'
-                            AND EXISTS (
-                                SELECT 1 FROM chat_messages cm
-                                 WHERE cm.id=n.resource_id AND cm.workspace_id=n.workspace_id
-                                   AND cm.board_id IS NULL AND cm.conversation_id IS NULL
-                                   AND cm.deleted_at IS NULL
-                            )
-                        )
-                    )
+                     )
+                     AND (
+                         n.notification_type NOT IN ('calendar_invitation','calendar_reminder')
+                         OR (
+                             n.resource_type='calendar_event'
+                             AND EXISTS (
+                                 SELECT 1 FROM calendar_events e
+                                 JOIN calendar_event_attendees a ON a.event_id=e.id
+                                  WHERE e.id=n.resource_id AND e.workspace_id=n.workspace_id
+                                    AND e.board_id=n.board_id AND a.user_id=$1
+                                    AND a.response <> 'declined'
+                             )
+                         )
+                     ))
+                     OR (n.notification_type='workspace_invitation' AND EXISTS(
+                         SELECT 1 FROM invitations i JOIN users u ON lower(u.email)=lower(i.email)
+                          WHERE i.id=n.resource_id AND i.workspace_id=n.workspace_id
+                            AND u.id=$1 AND i.revoked_at IS NULL AND i.expires_at>NOW()
+                     ))
+                     OR (
+                         n.board_id IS NULL
+                         AND EXISTS(SELECT 1 FROM workspace_members active_member
+                                     WHERE active_member.workspace_id=n.workspace_id AND active_member.user_id=$1)
+                         AND (
+                             (
+                                 n.notification_type IN ('calendar_invitation','calendar_reminder')
+                                 AND n.resource_type='calendar_event'
+                                 AND EXISTS (
+                                     SELECT 1 FROM calendar_events e
+                                     JOIN calendar_event_attendees a ON a.event_id=e.id
+                                      WHERE e.id=n.resource_id AND e.workspace_id=n.workspace_id
+                                        AND e.board_id IS NULL AND a.user_id=$1
+                                        AND a.response <> 'declined'
+                                 )
+                             )
+                             OR (
+                                 n.notification_type='task_assigned'
+                                 AND n.resource_type='meeting_action_item'
+                                 AND EXISTS (
+                                     SELECT 1 FROM meeting_note_action_items ai
+                                     JOIN meeting_notes mn ON mn.id=ai.meeting_note_id
+                                      WHERE ai.id=n.resource_id AND ai.workspace_id=n.workspace_id
+                                        AND ai.assigned_to=$1 AND mn.board_id IS NULL
+                                 )
+                             )
+                             OR (
+                                 n.notification_type='mention'
+                                 AND n.resource_type='chat_message'
+                                 AND EXISTS (
+                                     SELECT 1 FROM chat_messages cm
+                                      WHERE cm.id=n.resource_id AND cm.workspace_id=n.workspace_id
+                                        AND cm.board_id IS NULL AND cm.conversation_id IS NULL
+                                        AND cm.deleted_at IS NULL
+                                 )
+                             )
+                         )
+                     )
                 )
-           )
-           AND ($2::timestamptz IS NULL OR n.created_at<$2)
-           AND COALESCE((
-                SELECT np.in_app_enabled
-                  FROM notification_preferences np
-                 WHERE np.user_id=n.recipient_user_id
-                   AND np.notification_type=n.notification_type
-           ), TRUE)
-         ORDER BY n.created_at DESC LIMIT $3",
+                AND COALESCE((
+                     SELECT np.in_app_enabled
+                       FROM notification_preferences np
+                      WHERE np.user_id=n.recipient_user_id
+                        AND np.notification_type=n.notification_type
+                ), TRUE)
+         ),
+         page AS (
+             SELECT *
+               FROM eligible
+              WHERE ($2::timestamptz IS NULL OR created_at<$2)
+              ORDER BY created_at DESC
+              LIMIT $3
+         ),
+         unread AS (
+             SELECT COUNT(*)::bigint AS unread_count
+               FROM eligible
+              WHERE read_at IS NULL
+         ),
+         page_data AS (
+             SELECT
+                 COALESCE(jsonb_agg(to_jsonb(p) ORDER BY p.created_at DESC), '[]'::jsonb) AS items,
+                 MIN(p.created_at) AS oldest_created_at,
+                 COUNT(*)::bigint AS page_count
+               FROM page p
+         )
+         SELECT page_data.items, unread.unread_count,
+                page_data.oldest_created_at, page_data.page_count
+           FROM page_data CROSS JOIN unread"
     )
     .bind(user_id)
     .bind(query.before)
     .bind(limit)
-    .fetch_all(&mut *transaction)
+    .fetch_one(&state.db)
     .await
     .map_err(|error| internal(error, "Could not load notifications"))?;
-    let unread: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*)::bigint FROM notifications n
-         WHERE n.recipient_user_id=$1 AND n.read_at IS NULL
-           AND (
-                (n.board_id IS NOT NULL AND EXISTS(
-                    SELECT 1 FROM workspace_members wm JOIN boards b
-                      ON b.id=n.board_id AND b.workspace_id=wm.workspace_id
-                     WHERE wm.workspace_id=n.workspace_id AND wm.user_id=$1
-                       AND (
-                            wm.role IN ('owner','admin')
-                            OR EXISTS(SELECT 1 FROM board_members bm WHERE bm.board_id=b.id AND bm.user_id=$1)
-                       )
-                )
-                AND (
-                    n.notification_type NOT IN ('calendar_invitation','calendar_reminder')
-                    OR (
-                        n.resource_type='calendar_event'
-                        AND EXISTS (
-                            SELECT 1 FROM calendar_events e
-                            JOIN calendar_event_attendees a ON a.event_id=e.id
-                             WHERE e.id=n.resource_id AND e.workspace_id=n.workspace_id
-                               AND e.board_id=n.board_id AND a.user_id=$1
-                               AND a.response <> 'declined'
-                        )
-                    )
-                ))
-                OR (n.notification_type='workspace_invitation' AND EXISTS(
-                    SELECT 1 FROM invitations i JOIN users u ON lower(u.email)=lower(i.email)
-                     WHERE i.id=n.resource_id AND i.workspace_id=n.workspace_id
-                       AND u.id=$1 AND i.revoked_at IS NULL AND i.expires_at>NOW()
-                ))
-                OR (
-                    n.board_id IS NULL
-                    AND EXISTS(SELECT 1 FROM workspace_members active_member
-                                WHERE active_member.workspace_id=n.workspace_id AND active_member.user_id=$1)
-                    AND (
-                        (
-                            n.notification_type IN ('calendar_invitation','calendar_reminder')
-                            AND n.resource_type='calendar_event'
-                            AND EXISTS (
-                                SELECT 1 FROM calendar_events e
-                                JOIN calendar_event_attendees a ON a.event_id=e.id
-                                 WHERE e.id=n.resource_id AND e.workspace_id=n.workspace_id
-                                   AND e.board_id IS NULL AND a.user_id=$1
-                                   AND a.response <> 'declined'
-                            )
-                        )
-                        OR (
-                            n.notification_type='task_assigned'
-                            AND n.resource_type='meeting_action_item'
-                            AND EXISTS (
-                                SELECT 1 FROM meeting_note_action_items ai
-                                JOIN meeting_notes mn ON mn.id=ai.meeting_note_id
-                                 WHERE ai.id=n.resource_id AND ai.workspace_id=n.workspace_id
-                                   AND ai.assigned_to=$1 AND mn.board_id IS NULL
-                            )
-                        )
-                        OR (
-                            n.notification_type='mention'
-                            AND n.resource_type='chat_message'
-                            AND EXISTS (
-                                SELECT 1 FROM chat_messages cm
-                                 WHERE cm.id=n.resource_id AND cm.workspace_id=n.workspace_id
-                                   AND cm.board_id IS NULL AND cm.conversation_id IS NULL
-                                   AND cm.deleted_at IS NULL
-                            )
-                        )
-                    )
-                )
-           )
-           AND COALESCE((
-                SELECT np.in_app_enabled
-                  FROM notification_preferences np
-                 WHERE np.user_id=n.recipient_user_id
-                   AND np.notification_type=n.notification_type
-           ), TRUE)",
-    )
-    .bind(user_id)
-    .fetch_one(&mut *transaction)
-    .await
-    .map_err(|error| internal(error, "Could not count unread notifications"))?;
-    transaction.commit().await
-        .map_err(|error| internal(error, "Could not finish notification read"))?;
-    let next_before = if rows.len() as i64 == limit {
-        rows.last().map(|row| row.created_at)
+
+    let next_before = if page_count == limit {
+        oldest_created_at
     } else {
         None
     };
-    Ok(Json(json!({ "items": rows, "unread_count": unread, "next_before": next_before })))
+    Ok(Json(json!({
+        "items": items.0,
+        "unread_count": unread,
+        "next_before": next_before
+    })))
 }
-
 async fn notification_read(
     State(state): State<AppState>,
     AuthUser(user_id): AuthUser,
