@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import {
   Check, ChevronDown, FileText, ListChecks, MessageCircle, Mic, Pencil, Pin, Play,
   Plus, Send, Square, Trash2, Users, X
@@ -111,6 +111,7 @@ export function ChatAndMeetingsPage({ data, realtimeVersion = 0 }) {
   const [typingUserIds, setTypingUserIds] = useState([]);
   const chatRequestRef = useRef(0);
   const notesRequestRef = useRef(0);
+  const notesRealtimeVersionRef = useRef(realtimeVersion);
   const chatAdmin = data.workspace_members?.find((member) => member.user_id === data.current_user_id)?.role;
   const canModerateChat = chatAdmin === "owner" || chatAdmin === "admin";
 
@@ -198,6 +199,16 @@ export function ChatAndMeetingsPage({ data, realtimeVersion = 0 }) {
       notesRequestRef.current += 1;
     };
   }, [tab, chatMode, boardId, conversationId]);
+
+  useEffect(() => {
+    if (tab !== "notes") {
+      notesRealtimeVersionRef.current = realtimeVersion;
+      return;
+    }
+    if (notesRealtimeVersionRef.current === realtimeVersion) return;
+    notesRealtimeVersionRef.current = realtimeVersion;
+    loadNotes();
+  }, [tab, realtimeVersion]);
 
   useEffect(() => {
     if (tab !== "chat") return undefined;
