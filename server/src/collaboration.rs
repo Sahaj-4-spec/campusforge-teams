@@ -1358,6 +1358,10 @@ async fn file_download(
         let Some((voice_board_id, conversation_id)) = context else {
             return Err(fail(StatusCode::NOT_FOUND, "Voice message not found"));
         };
+        if task_id.is_some() || (conversation_id.is_some() && board_id.is_some()) ||
+            (conversation_id.is_none() && (board_id != voice_board_id)) {
+            return Err(fail(StatusCode::NOT_FOUND, "Voice message not found"));
+        }
         if let Some(conversation_id) = conversation_id {
             let participant: bool = sqlx::query_scalar(
                 "SELECT EXISTS(
