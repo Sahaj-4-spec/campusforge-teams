@@ -277,3 +277,105 @@ mod postgres_listener_tests {
         pool.close().await;
     }
 }
+
+
+#[cfg(test)]
+mod postgres_listener_relay_tests {
+    use super::{run_postgres_workspace_listener, AppState};
+    use std::time::{Duration, Instant};
+    use uuid::Uuid;
+
+    /// Exercises the full cross-instance relay: PostgreSQL NOTIFY is consumed by
+    /// the long-lived listener and forwarded into the receiving instance's
+    /// workspace broadcast bus (the same bus used by authenticated WebSockets).
+    #[tokio::test]
+    async fn postgres_listener_relays_workspace_event_to_instance_event_bus() {
+        let Ok(database_url) = std::env::var("DATABASE_URL") else {
+            eprintln!("Skipping PostgreSQL relay test: DATABASE_URL is not configured");
+            return;
+        };
+
+        let listener_database_url = crate::db::session_affine_database_url(&database_url)
+            .expect("the listener database URL should be valid");
+        let pool = crate::db::connect(&database_url)
+            .await
+            .expect("the application database pool should open");
+        let storage = crate::storage::StorageService::from_env()
+            .await
+            .expect("test storage should initialize");
+        let state = AppState::new(pool.clone(), "notification-relay-test-secret".to_string(), storage);
+        let mut events = state.workspace_events.subscribe();
+
+        let listener_state = state.clone();
+        let listener_task = tokio::spawn(async move {
+            run_postgres_workspace_listener(listener_state, listener_database_url).await;
+        });
+
+        // Do not publish until PostgreSQL confirms the listener has subscribed.
+        // Polling pg_stat_activity avoids a timing-only sleep that could make
+        // this test flaky on slower hosted CI runners.
+        let ready_deadline = Instant::now() + Duration::from_secs(8);
+        loop {
+            let subscribed: bool = sqlx::query_scalar(
+                "SELECT EXISTS(
+                    SELECT 1
+                      FROM pg_stat_activity
+                     WHERE datname = current_database()
+                       AND pid <> pg_backend_pid()
+                       AND query LIKE 'LISTEN %campusforge_workspace_events%'
+                )",
+            )
+            .fetch_one(&pool)
+            .await
+            .expect("the listener subscription should be inspectable");
+
+            if subscribed {
+                break;
+            }
+            assert!(
+                Instant::now() < ready_deadline,
+                "the workspace event listener did not subscribe before the deadline"
+            );
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+
+        let workspace_id = Uuid::new_v4();
+        let origin_instance_id = Uuid::nil();
+        assert_ne!(origin_instance_id, state.instance_id);
+        let payload = serde_json::json!({
+            "origin_instance_id": origin_instance_id,
+            "event": {
+                "workspace_id": workspace_id,
+                "board_id": null,
+                "actor_user_id": null,
+                "recipient_user_id": null,
+                "task_id": null,
+                "event_type": "notification_relay_test",
+                "description": "Ephemeral PostgreSQL-to-instance relay test",
+                "created_at": chrono::Utc::now()
+            }
+        })
+        .to_string();
+
+        sqlx::query("SELECT pg_notify('campusforge_workspace_events', $1)")
+            .bind(payload)
+            .execute(&pool)
+            .await
+            .expect("PostgreSQL should publish the workspace event");
+
+        let received = tokio::time::timeout(Duration::from_secs(8), events.recv())
+            .await
+            .expect("the receiving instance should get the relayed event promptly")
+            .expect("the workspace broadcast channel should remain open");
+
+        assert_eq!(received.workspace_id, workspace_id);
+        assert_eq!(received.event_type, "notification_relay_test");
+        assert_eq!(received.description, "Ephemeral PostgreSQL-to-instance relay test");
+        assert_eq!(received.actor_user_id, None);
+        assert_eq!(received.recipient_user_id, None);
+
+        listener_task.abort();
+        let _ = listener_task.await;
+        pool.close().await;
+    }
+}
