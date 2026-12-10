@@ -42,6 +42,8 @@ jobs:
         run: npm --prefix client run test:voice-messages
       - name: Test secure invitation links
         run: npm --prefix client run test:invitations
+      - name: Test Kanban board task grouping
+        run: npm --prefix client run test:board-collections
 
   backend:
     name: Rust backend check
