@@ -251,7 +251,6 @@ export function DashboardOverview({ data, currentUser, onOpenBoard, onOpenTask, 
         subtitle="Your workspace at a glance — progress, deadlines, and the work that needs attention."
         action={
           <div className="cf-dashboard-heading-actions">
-            {!demoMode && <span className="ref-live-indicator"><i /> Live workspace data</span>}
             <button className="ref-primary-button" type="button" onClick={onCreateTask}><Plus size={16} /> New task</button>
           </div>
         }
