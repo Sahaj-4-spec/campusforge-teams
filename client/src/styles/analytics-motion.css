@@ -391,7 +391,7 @@
 .cf-dashboard-activity-track i {
   display: block;
   width: 100%;
-  min-height: 3px;
+  min-height: 0;
   border-radius: 7px 7px 3px 3px;
   background: linear-gradient(180deg, var(--purple), var(--accent-lime));
   transform-origin: bottom center;
@@ -423,9 +423,9 @@
 .cf-dashboard-project-table { display: grid; }
 .cf-dashboard-project-head {
   display: grid;
-  grid-template-columns: minmax(130px, 1.3fr) minmax(115px, 1fr) minmax(85px, .7fr);
+  grid-template-columns: 34px minmax(0, 1.3fr) minmax(115px, 1fr) minmax(85px, .7fr) 14px;
   align-items: center;
-  gap: 13px;
+  gap: 10px;
   min-height: 31px;
   color: var(--muted);
   font-size: 8px;
