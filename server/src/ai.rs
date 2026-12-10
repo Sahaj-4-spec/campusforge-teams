@@ -1132,7 +1132,7 @@ fn deterministic_preview_answer(
             }
             lines.join("\n")
         }
-        AssistantMode::TaskBreakdown => {
+        AssistantMode::TaskBreakdown | AssistantMode::Agent => {
             let mut candidates: Vec<&Value> = open_tasks.iter().copied().filter(|task| {
                 preview_task_due_state(task, &now) == "overdue"
                     || matches!(record_text(task, "priority").to_ascii_lowercase().as_str(), "high" | "urgent")
