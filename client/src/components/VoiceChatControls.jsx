@@ -292,6 +292,14 @@ export function VoiceChatControls({
     updateCall((current) => ({ ...current, muted }));
   }
 
+  function enableRemoteAudio() {
+    const audio = remoteAudioRef.current;
+    if (!audio) return;
+    audio.play()
+      .then(() => setAudioPlaybackBlocked(false))
+      .catch(() => setAudioPlaybackBlocked(true));
+  }
+
   async function handleWorkspacePayload(payload) {
     if (payload?.type === "connection_state" && payload.connected === false) {
       if (ACTIVE_CALL_STATES.has(callRef.current.status)) {
@@ -465,7 +473,12 @@ export function VoiceChatControls({
       {(call.status === "error" || call.status === "ended") && call.message && (
         <p className={"voice-call-notice" + (call.status === "error" ? " is-error" : "")} role="status">{call.message}</p>
       )}
-      {audioPlaybackBlocked && <p className="voice-call-notice">Tap the audio control once to enable speaker playback.</p>}
+      {audioPlaybackBlocked && (
+        <button className="voice-call-secondary" type="button" onClick={enableRemoteAudio}>
+          <Volume2 size={14} /> Enable speaker audio
+        </button>
+      )}
+      <p className="voice-call-privacy">Peer-to-peer audio · No call recording or audio stored by CampusForge.</p>
       <audio ref={remoteAudioRef} autoPlay playsInline aria-label="Teammate voice audio" />
     </section>
   );
