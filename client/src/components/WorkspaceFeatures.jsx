@@ -8,6 +8,7 @@ import {
   sendWorkspaceSocketMessage, subscribeWorkspaceSocket
 } from "../lib/api.js";
 import { base64ToBytes, bytesToBase64, createLockerKeyCheck, decryptLockerPayload, deriveLockerKey, encryptLockerPayload, LOCKER_KDF_ITERATIONS, randomBytes, randomUuid, verifyLockerKey } from "../lib/lockerCrypto.js";
+import { VoiceChatControls } from "./VoiceChatControls.jsx";
 
 const dateKey = (date) => {
   const value = new Date(date);
@@ -1011,6 +1012,7 @@ export function ChatAndMeetingsPage({ data, realtimeVersion = 0 }) {
               {pinnedExpanded && (pinnedMessages.length ? pinnedMessages.map((row) => <p key={row.id}><strong>{row.author_name}:</strong> {displayMentions(row.body)}</p>) : <p className="feature-muted">No pinned messages in this channel yet.</p>)}
             </section>}
             {chatMode === "direct" && activeConversation && <p className="feature-muted">Private conversation with {activeConversation.other_name}. Only the two participants can read these messages.</p>}
+            {chatMode === "direct" && activeConversation && <VoiceChatControls enabled={tab === "chat"} conversationId={conversationId} peerUserId={activeConversation.other_user_id} peerName={activeConversation.other_name} currentUserId={data.current_user_id} />}
             {chatMode === "team" && <div className="feature-presence-strip"><span className="feature-presence-indicator" /> {presenceUsers.length} online</div>}
             {typingUserIds.length > 0 && <p className="feature-typing-indicator">{typingUserIds.map((id) => data.users.find((user) => user.id === id)?.full_name || "A teammate").join(", ")} {typingUserIds.length === 1 ? "is" : "are"} typing…</p>}
             <div className="feature-chat-messages">
