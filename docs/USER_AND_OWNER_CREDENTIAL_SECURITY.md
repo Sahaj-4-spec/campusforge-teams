@@ -33,7 +33,11 @@ There is **no separate owner password, master API key, or owner login endpoint**
 - The existing owner role cannot be changed through that endpoint.
 - Assignable roles are limited to `member` and `admin`; the API rejects `owner`, `guest`, and unknown role names.
 - Board viewers are read-only; ordinary members require explicit board membership for board-scoped operations.
-- Invitations are email-bound, single-use and expiring. Invitation roles are limited to member/admin; invitation links cannot grant owner status.
+- Invitations are email-bound, single-use and expire after seven days. A new invitation to the same address revokes the previous pending link. Roles are limited to member/admin; invitation links cannot grant owner status.
+- Invitation tokens contain 32 bytes from the operating system's cryptographic random generator. PostgreSQL stores only the SHA-256 token hash; the raw token is returned only to the authenticated inviter and sent to the invited address when transactional email is configured.
+- Newly generated links carry the token in the URL fragment, not the query string. The frontend moves it into tab-scoped session storage and removes it from the address bar before sign-in; fragments are not sent in HTTP requests or Referer headers. Legacy query links remain accepted for compatibility and are scrubbed client-side.
+- Accepting an invitation requires the signed-in CampusForge account email and a matching Google OAuth identity. The Google OAuth flow verifies Google's `email_verified` claim before recording that identity. A verified Google email may link to an existing account only when it exactly matches that account's email; a different Google identity cannot replace an existing Google link, and GitHub/Discord auto-linking remains disabled.
+- Invitation creation is rate-limited per inviter and recipient. The acceptance endpoint checks the token hash, expiry, revocation/used state, account email and Google identity server-side; client-side URL or session state is not an authorization decision.
 
 **Important limitation:** CampusForge does not currently implement its own TOTP/WebAuthn MFA or an owner-only step-up challenge. Enable MFA/passkeys on the Google, GitHub or Discord identity-provider account used by every workspace owner/admin. Use a dedicated owner account, protect its recovery email/phone, and avoid sharing that account. Application-level owner MFA remains a separate security enhancement and a launch consideration.
 
