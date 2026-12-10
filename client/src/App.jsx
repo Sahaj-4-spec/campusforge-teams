@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   AlertCircle,
@@ -44,6 +44,13 @@ import {
   getStoredWorkspaceId, setStoredWorkspaceId, setWorkspaceSocketBoard,
   workspaceApi, taskApi, listApi, invitationApi, notificationApi
 } from "./lib/api.js";
+
+// Keep high-churn page components from rerendering when the app shell changes.
+function useStableEvent(callback) {
+  const callbackRef = useRef(callback);
+  callbackRef.current = callback;
+  return useCallback((...args) => callbackRef.current(...args), []);
+}
 
 const projectPulseEnabled = import.meta.env.VITE_CAMPUSFORGE_PROJECT_PULSE_ENABLED === "true";
 const aiAssistantEnabled = import.meta.env.VITE_CAMPUSFORGE_AI_ENABLED === "true";
@@ -1551,6 +1558,15 @@ export default function App() {
     }
   }
 
+  // Stable callback identities let memoized board columns/cards skip shell-only renders.
+  const stableOpenTask = useStableEvent(openTask);
+  const stableOpenNewTask = useStableEvent(openNewTask);
+  const stableQuickAddTask = useStableEvent(quickAddTask);
+  const stableMoveTask = useStableEvent(moveTask);
+  const stableCreateList = useStableEvent(createList);
+  const stableRenameList = useStableEvent(renameList);
+  const stableDeleteList = useStableEvent(deleteList);
+
   async function retryWorkspaceLoad() {
     setLoading(true);
     setLoadError("");
@@ -1573,13 +1589,13 @@ export default function App() {
             tasks={filteredBoardTasks}
             users={data.users}
             taskAssignees={data.task_assignees}
-            onOpenTask={openTask}
-            onAddTask={openNewTask}
-            onQuickAddTask={quickAddTask}
-            onMoveTask={moveTask}
-            onCreateList={createList}
-            onRenameList={renameList}
-            onDeleteList={deleteList}
+            onOpenTask={stableOpenTask}
+            onAddTask={stableOpenNewTask}
+            onQuickAddTask={stableQuickAddTask}
+            onMoveTask={stableMoveTask}
+            onCreateList={stableCreateList}
+            onRenameList={stableRenameList}
+            onDeleteList={stableDeleteList}
             canManageLists={canManageWorkspace}
             currentUserId={data.current_user_id}
             realtimeConnected={!demoMode && realtimeConnected}
