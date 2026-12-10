@@ -271,6 +271,12 @@ export function ChatAndMeetingsPage({ data, realtimeVersion = 0 }) {
     }
   }
 
+  function appendMessageOnce(sent) {
+    setMessages((current) => current.some((row) => row.id === sent.id)
+      ? current
+      : [...current, sent].slice(-100));
+  }
+
   async function sendMessage(event) {
     event.preventDefault();
     if (!message.trim() || sending) return;
@@ -281,7 +287,7 @@ export function ChatAndMeetingsPage({ data, realtimeVersion = 0 }) {
       const sent = chatMode === "direct"
         ? await chatApi.sendDirect(conversationId, body)
         : await chatApi.send({ board_id: boardId || null, body });
-      setMessages((current) => [...current, sent].slice(-100));
+      appendMessageOnce(sent);
       if (chatMode === "direct") {
         setConversations((rows) => rows.map((row) => row.id === conversationId
           ? { ...row, last_message: body, updated_at: sent.created_at }
