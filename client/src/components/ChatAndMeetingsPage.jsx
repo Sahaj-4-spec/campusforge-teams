@@ -407,8 +407,9 @@ export function ChatAndMeetingsPage({ data, realtimeVersion = 0 }) {
       const extension = mime.includes("ogg") ? "ogg" : mime.includes("mp4") ? "mp4" : "webm";
       const randomName = globalThis.crypto?.randomUUID?.() || (Date.now() + "-" + Math.random().toString(36).slice(2));
       const form = new FormData();
-      form.append("file", voicePreview.blob, "campusforge-voice-" + randomName + "." + extension);
+      form.append("purpose", "voice_message");
       if (chatMode === "team" && boardId) form.append("board_id", boardId);
+      form.append("file", voicePreview.blob, "campusforge-voice-" + randomName + "." + extension);
       uploadedFile = await filesApi.upload(form);
       const body = formatVoiceMessageBody(uploadedFile.id, voicePreview.durationSeconds);
       const sent = chatMode === "direct"
