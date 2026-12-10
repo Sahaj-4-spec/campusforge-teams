@@ -252,7 +252,7 @@ mod postgres_listener_tests {
         let mut listener = PgListener::connect(&listener_url)
             .await
             .expect("the session-affine listener connection should open");
-        let channel = format!("campusforge_workspace_events_test_{}", Uuid::new_v4().simple());
+        let channel = format!("cf_evt_{}", Uuid::new_v4().simple());
         let payload = Uuid::new_v4().to_string();
 
         listener.listen(&channel).await.expect("the listener should subscribe");
