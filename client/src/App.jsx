@@ -48,6 +48,35 @@ import {
 const projectPulseEnabled = import.meta.env.VITE_CAMPUSFORGE_PROJECT_PULSE_ENABLED === "true";
 const aiAssistantEnabled = import.meta.env.VITE_CAMPUSFORGE_AI_ENABLED === "true";
 import { buildOptimisticTaskMove } from "./lib/taskMove.js";
+import { buildInvitationLink, parseInvitationToken } from "./lib/invitationLink.js";
+
+const PENDING_INVITATION_SESSION_KEY = "campusforge-pending-invitation";
+
+function readPendingInvitationToken() {
+  const token = parseInvitationToken(window.location.search, window.location.hash);
+  if (token) {
+    try {
+      window.sessionStorage.setItem(PENDING_INVITATION_SESSION_KEY, token);
+    } catch {
+      return token;
+    }
+    const cleanUrl = new URL(window.location.href);
+    cleanUrl.searchParams.delete("invite");
+    const fragment = new URLSearchParams(cleanUrl.hash.replace(/^#/, ""));
+    fragment.delete("invite");
+    cleanUrl.hash = fragment.toString() ? "#" + fragment.toString() : "";
+    window.history.replaceState({}, "", cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+  }
+  try {
+    return window.sessionStorage.getItem(PENDING_INVITATION_SESSION_KEY);
+  } catch {
+    return token;
+  }
+}
+
+function clearPendingInvitationToken() {
+  try { window.sessionStorage.removeItem(PENDING_INVITATION_SESSION_KEY); } catch {}
+}
 import { createDemoData, createId, loadDemoData, STORAGE_KEY } from "./data/demoData.js";
 
 const lazyNamed = (loader, exportName) => lazy(() =>
@@ -768,6 +797,7 @@ export default function App() {
   const [invitations, setInvitations] = useState([]);
   const [loading, setLoading] = useState(() => !hasOAuthError && !isPasswordRecoveryRoute);
   const [loadError, setLoadError] = useState("");
+  const [authNotice, setAuthNotice] = useState("");
   const [activeView, setActiveView] = useState("Overview");
   const [activeBoardId, setActiveBoardId] = useState("");
   const [search, setSearch] = useState("");
@@ -893,12 +923,11 @@ export default function App() {
     const requestGeneration = workspaceGeneration.current;
     setLoading(true);
     setLoadError("");
-    const pendingInvite = new URLSearchParams(window.location.search).get("invite");
+    const pendingInvite = readPendingInvitationToken();
     const workspaceRequest = pendingInvite
       ? invitationApi.accept(pendingInvite).then(() => {
-          const inviteUrl = new URL(window.location.href);
-          inviteUrl.searchParams.delete("invite");
-          window.history.replaceState({}, "", inviteUrl.toString());
+          clearPendingInvitationToken();
+          setAuthNotice("");
           setNotice("You joined the invited workspace");
           return workspaceApi.get(null);
         })
@@ -919,9 +948,17 @@ export default function App() {
         if (cancelled) return;
         if (error.status === 401) {
           clearStoredWorkspaceId();
+          if (pendingInvite) {
+            setAuthNotice("This invitation must be accepted with Google using the same verified email address it was sent to.");
+          }
+          setIsAuthenticated(false);
+          setData(null);
+        } else if (error.status === 403 && /google|invitation/i.test(error.message || "") && pendingInvite) {
+          setAuthNotice(error.message || "Sign in with Google using the email address the invitation was sent to.");
           setIsAuthenticated(false);
           setData(null);
         } else {
+          if (error.status === 404 && pendingInvite) clearPendingInvitationToken();
           if (error.status === 403 && getStoredWorkspaceId()) {
             clearStoredWorkspaceId();
             return workspaceApi.get(null).then((workspace) => {
@@ -1159,6 +1196,7 @@ export default function App() {
     setIsAuthenticated(true);
     setActiveView("Overview");
     setLoadError("");
+    setAuthNotice("");
   }
 
   async function logout() {
@@ -1314,12 +1352,14 @@ export default function App() {
 
   async function createInvitation(values) {
     const invitation = await invitationApi.create(values);
-    const items = await invitationApi.list();
-    setInvitations(items);
+    setInvitations((current) => [
+      { id: invitation.id, email: invitation.email, role: invitation.role, expires_at: invitation.expires_at },
+      ...current.filter((item) => item.id !== invitation.id)
+    ]);
     setNotice(invitation.email_sent
       ? "Invitation email sent"
       : "Invitation link created — copy and share it manually");
-    return window.location.origin + "/?invite=" + encodeURIComponent(invitation.token);
+    return buildInvitationLink(window.location.origin, invitation.token);
   }
 
   async function revokeInvitation(invitationId) {
@@ -1628,14 +1668,14 @@ export default function App() {
   }
 
   if (hasOAuthError && !isAuthenticated) {
-    return <AuthScreen onAuthenticated={handleAuthenticated} onTryDemo={startDemo} />;
+    return <AuthScreen onAuthenticated={handleAuthenticated} onTryDemo={startDemo} notice={authNotice} />;
   }
 
   // Keep the workspace shell in view during account bootstrap instead of
   // replacing the entire app with a blocking centered loading page.
   if (loading && !data) return <><WorkspaceLoadingSkeleton /><ThemeToggle floating /></>;
 
-  if (!isAuthenticated) return <AuthScreen onAuthenticated={handleAuthenticated} onTryDemo={startDemo} />;
+  if (!isAuthenticated) return <AuthScreen onAuthenticated={handleAuthenticated} onTryDemo={startDemo} notice={authNotice} />;
 
   if (loadError || !data) {
     return (
