@@ -258,7 +258,7 @@ export function DashboardOverview({ data, currentUser, onOpenBoard, onOpenTask, 
       />
 
       <section className="ref-stat-grid cf-dashboard-kpis" aria-label="Workspace key metrics">
-        <StatCard icon={CheckCircle2} label="Completed tasks" value={metrics.doneTasks.length} note={metrics.completion + "% of all tasks"} tone="green" />
+        <StatCard icon={CheckCircle2} label="Completed tasks" value={metrics.doneTasks.length} note={metrics.tasks.length ? metrics.completion + "% of all tasks" : "No tasks yet"} tone="green" />
         <StatCard icon={ListTodo} label="Open tasks" value={metrics.openTasks.length} note={metrics.inProgress + " in progress"} tone="ink" />
         <StatCard icon={CalendarDays} label="Due in 7 days" value={metrics.dueSoon.length} note="Upcoming deadlines" tone="violet" />
         <StatCard icon={CircleAlert} label="Overdue tasks" value={metrics.overdueTasks.length} note={metrics.overdueTasks.length ? "Needs follow-up" : "No overdue work"} tone="orange" />
