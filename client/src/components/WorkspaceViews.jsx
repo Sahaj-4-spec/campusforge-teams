@@ -170,7 +170,7 @@ function WorkloadPanel({ metrics, title = "Team workload" }) {
   const counts = metrics.users.map((user) => ({
     user,
     count: assignedCounts.get(user.id) || 0
-  })).sort((a, b) => b.count - a.count).slice(0, 5);
+  })).filter((item) => item.count > 0).sort((a, b) => b.count - a.count).slice(0, 5);
   const max = Math.max(1, ...counts.map((item) => item.count));
   return (
     <section className="ref-panel">
@@ -182,7 +182,7 @@ function WorkloadPanel({ metrics, title = "Team workload" }) {
           <ProgressBar value={count / max * 100} />
           <strong>{count}</strong>
         </div>
-      ))}</div> : <p className="ref-empty-copy">Team workload will appear when members are added.</p>}
+      ))}</div> : <p className="ref-empty-copy">{metrics.users.length ? "No open assigned work in this workspace." : "Team workload will appear when members are added."}</p>}
       <p className="ref-panel-footnote">Open tasks assigned to each member</p>
     </section>
   );
@@ -279,6 +279,7 @@ export function DashboardOverview({ data, currentUser, onOpenBoard, onOpenTask, 
                   cx="60" cy="60" r="48"
                   strokeDasharray={circumference}
                   strokeDashoffset={completionOffset}
+                  style={{ "--cf-ring-circumference": circumference }}
                   transform="rotate(-90 60 60)"
                 />
               </svg>
@@ -342,7 +343,7 @@ export function DashboardOverview({ data, currentUser, onOpenBoard, onOpenTask, 
         <article className="ref-panel cf-dashboard-tasks-panel">
           <PanelTitle
             icon={ListTodo}
-            title="My upcoming tasks"
+            title="My tasks"
             action={!demoMode && <button className="ref-text-action" type="button" onClick={() => onNavigate("My Tasks")}>Open list <ArrowUpRight size={14} /></button>}
           />
           {recentTasks.length ? (
