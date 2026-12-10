@@ -1733,8 +1733,8 @@ async fn analytics(
     let (total, completed, overdue, unassigned): (i64, i64, i64, i64) = sqlx::query_as(
         "SELECT
            COUNT(*)::bigint,
-           COUNT(*) FILTER (WHERE lower(l.name) IN ('done','complete','completed'))::bigint,
-           COUNT(*) FILTER (WHERE t.due_at < NOW() AND lower(l.name) NOT IN ('done','complete','completed'))::bigint,
+           COUNT(*) FILTER (WHERE lower(btrim(l.name)) IN ('done','complete','completed','closed','resolved'))::bigint,
+           COUNT(*) FILTER (WHERE t.due_at < NOW() AND lower(btrim(l.name)) NOT IN ('done','complete','completed','closed','resolved'))::bigint,
            COUNT(*) FILTER (WHERE NOT EXISTS(SELECT 1 FROM task_assignees ta WHERE ta.task_id=t.id))::bigint
          FROM tasks t
          JOIN lists l ON l.id=t.list_id
@@ -1750,8 +1750,8 @@ async fn analytics(
 
     let members = sqlx::query_as::<_, (Uuid, String, i64, i64)>(
         "SELECT u.id, u.full_name,
-           COUNT(DISTINCT t.id) FILTER (WHERE b.id IS NOT NULL AND lower(l.name) NOT IN ('done','complete','completed'))::bigint AS open_tasks,
-           COUNT(DISTINCT t.id) FILTER (WHERE b.id IS NOT NULL AND lower(l.name) IN ('done','complete','completed'))::bigint AS completed_tasks
+           COUNT(DISTINCT t.id) FILTER (WHERE b.id IS NOT NULL AND lower(btrim(l.name)) NOT IN ('done','complete','completed','closed','resolved'))::bigint AS open_tasks,
+           COUNT(DISTINCT t.id) FILTER (WHERE b.id IS NOT NULL AND lower(btrim(l.name)) IN ('done','complete','completed','closed','resolved'))::bigint AS completed_tasks
          FROM workspace_members wm
          JOIN users u ON u.id=wm.user_id
          LEFT JOIN task_assignees ta ON ta.user_id=u.id
@@ -1773,7 +1773,7 @@ async fn analytics(
 
     let project_rows = sqlx::query_as::<_, (Uuid, String, i64, i64)>(
         "SELECT b.id, b.name, COUNT(t.id)::bigint,
-           COUNT(t.id) FILTER (WHERE lower(l.name) IN ('done','complete','completed'))::bigint
+           COUNT(t.id) FILTER (WHERE lower(btrim(l.name)) IN ('done','complete','completed','closed','resolved'))::bigint
          FROM boards b
          LEFT JOIN lists l ON l.board_id=b.id
          LEFT JOIN tasks t ON t.list_id=l.id
@@ -1790,7 +1790,7 @@ async fn analytics(
     Ok(Json(json!({
         "total_tasks": total,
         "completed_tasks": completed,
-        "completion_percent": if total > 0 { completed * 100 / total } else { 0 },
+        "completion_percent": if total > 0 { ((completed as f64 / total as f64) * 100.0).round() as i64 } else { 0 },
         "overdue_tasks": overdue,
         "unassigned_tasks": unassigned,
         "members": members.into_iter().map(|(id, name, open, done)| json!({
@@ -1798,7 +1798,7 @@ async fn analytics(
         })).collect::<Vec<_>>(),
         "projects": project_rows.into_iter().map(|(id, name, task_count, done_count)| json!({
             "board_id": id, "name": name, "task_count": task_count, "completed_count": done_count,
-            "completion_percent": if task_count > 0 { done_count * 100 / task_count } else { 0 }
+            "completion_percent": if task_count > 0 { ((done_count as f64 / task_count as f64) * 100.0).round() as i64 } else { 0 }
         })).collect::<Vec<_>>()
     })))
 }

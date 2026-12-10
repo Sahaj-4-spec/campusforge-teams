@@ -7,7 +7,7 @@ import { analyticsApi } from "../lib/api.js";
 
 const safeArray = (value) => Array.isArray(value) ? value : [];
 const todayKey = () => new Date().toISOString().slice(0, 10);
-const isDoneList = (list) => /^(done|completed|complete)$/i.test((list?.name || "").trim());
+const isDoneList = (list) => /^(done|complete|completed|closed|resolved)$/i.test((list?.name || "").trim());
 const listName = (task, lists) => lists.find((list) => list.id === task.list_id)?.name || "Unsorted";
 const initials = (value) => (value || "Member").trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
 const shortDate = (value) => value ? new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(new Date(value + "T00:00:00")) : "No due date";
@@ -21,6 +21,11 @@ const relativeTime = (value) => {
   return Math.floor(hours / 24) + "d ago";
 };
 const eventDate = (value) => new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" }).format(new Date(value));
+const formatSnapshotDate = (value, options = { month: "short", day: "numeric" }) => {
+  const [year, month, day] = String(value || "").slice(0, 10).split("-").map(Number);
+  if (!year || !month || !day) return String(value || "Unknown date");
+  return new Intl.DateTimeFormat(undefined, options).format(new Date(year, month - 1, day));
+};
 const isOverdue = (task, doneIds, today = todayKey()) => Boolean(task.due_date && task.due_date < today && !doneIds.has(task.id));
 
 function getWorkspaceMetrics(data) {
@@ -75,8 +80,20 @@ function PanelTitle({ icon: Icon, title, action }) {
   return <div className="ref-panel-title"><h2><Icon size={16} />{title}</h2>{action}</div>;
 }
 
-function ProgressBar({ value, tone = "lime" }) {
-  return <span className={"ref-progress ref-progress-" + tone}><i style={{ width: Math.max(0, Math.min(100, value)) + "%" }} /></span>;
+function ProgressBar({ value, tone = "lime", label = "Progress" }) {
+  const progress = Number.isFinite(Number(value)) ? Math.max(0, Math.min(100, Math.round(Number(value)))) : 0;
+  return (
+    <span
+      className={"ref-progress ref-progress-" + tone}
+      role="progressbar"
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={progress}
+      aria-valuetext={progress + "%"}
+      style={{ "--cf-progress": progress / 100 }}
+    ><i /></span>
+  );
 }
 
 function BoardSummary({ board, index, metrics, onOpenBoard }) {
@@ -262,15 +279,16 @@ export function WorkspaceTimeline({ data }) {
 export function WorkspaceReports({ data, realtimeVersion = 0 }) {
   const metrics = getWorkspaceMetrics(data);
   const todayDate = new Date();
-  const defaultTo = todayDate.toISOString().slice(0,10);
+  const defaultTo = todayDate.toISOString().slice(0, 10);
   const defaultFromDate = new Date(todayDate);
   defaultFromDate.setDate(defaultFromDate.getDate() - 29);
-  const [historyFrom, setHistoryFrom] = useState(defaultFromDate.toISOString().slice(0,10));
+  const [historyFrom, setHistoryFrom] = useState(defaultFromDate.toISOString().slice(0, 10));
   const [historyTo, setHistoryTo] = useState(defaultTo);
   const [history, setHistory] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState("");
   const [serverAnalytics, setServerAnalytics] = useState(null);
+
   useEffect(() => {
     let cancelled = false;
     setServerAnalytics(null);
@@ -295,14 +313,57 @@ export function WorkspaceReports({ data, realtimeVersion = 0 }) {
       .finally(() => { if (!cancelled) setHistoryLoading(false); });
     return () => { cancelled = true; };
   }, [historyFrom, historyTo, realtimeVersion]);
+
+  const trendPoints = useMemo(() => {
+    const rows = history.slice(-30);
+    if (!rows.length) return [];
+    const timestamps = rows.map((row) => new Date(row.snapshot_date + "T00:00:00").getTime());
+    const firstTimestamp = Math.min(...timestamps);
+    const lastTimestamp = Math.max(...timestamps);
+    return rows.map((row, index) => {
+      const total = Number(row.total_tasks) || 0;
+      const completed = Number(row.completed_tasks) || 0;
+      const percentage = total > 0 ? Math.round((completed / total) * 100) : 0;
+      const timestamp = timestamps[index];
+      const x = firstTimestamp === lastTimestamp
+        ? 384
+        : 58 + ((timestamp - firstTimestamp) / (lastTimestamp - firstTimestamp)) * 652;
+      const y = 178 - (percentage / 100) * 148;
+      return { ...row, total, completed, percentage, x, y };
+    });
+  }, [history]);
+
+  const trendLinePath = trendPoints.map((point, index) =>
+    (index === 0 ? "M " : "L ") + point.x.toFixed(2) + " " + point.y.toFixed(2)
+  ).join(" ");
+  const trendAreaPath = trendPoints.length
+    ? "M " + trendPoints[0].x.toFixed(2) + " 178 " +
+      trendPoints.map((point) => "L " + point.x.toFixed(2) + " " + point.y.toFixed(2)).join(" ") +
+      " L " + trendPoints[trendPoints.length - 1].x.toFixed(2) + " 178 Z"
+    : "";
+  const trendLatest = trendPoints.length ? trendPoints[trendPoints.length - 1] : null;
+  const trendFirst = trendPoints.length ? trendPoints[0] : null;
+  const trendChange = trendLatest && trendFirst ? trendLatest.percentage - trendFirst.percentage : 0;
+  const trendLabels = trendPoints.length
+    ? [trendPoints[0], trendPoints[Math.floor((trendPoints.length - 1) / 2)], trendPoints[trendPoints.length - 1]]
+        .filter((point, index, points) => points.findIndex((item) => item.snapshot_date === point.snapshot_date) === index)
+    : [];
+
   const projectRows = metrics.boards.map((board) => {
     const tasks = metrics.tasks.filter((task) => task.board_id === board.id);
     const done = tasks.filter((task) => metrics.doneIds.has(task.id)).length;
     const overdue = tasks.filter((task) => isOverdue(task, metrics.doneIds)).length;
     const progress = tasks.length ? Math.round(done / tasks.length * 100) : 0;
-    const status = !tasks.length ? "No tasks" : overdue ? "At risk" : progress >= 70 ? "On track" : "In progress";
+    const status = !tasks.length
+      ? "No tasks"
+      : done === tasks.length
+        ? "Complete"
+        : overdue > 0
+          ? "Overdue"
+          : "In progress";
     return { board, tasks, done, overdue, progress, status };
   });
+
   const weekly = Array.from({ length: 7 }, (_, index) => {
     const date = new Date();
     date.setHours(0, 0, 0, 0);
@@ -318,41 +379,95 @@ export function WorkspaceReports({ data, realtimeVersion = 0 }) {
     user,
     count: assignedOpen.filter((assignment) => assignment.user_id === user.id).length
   })).sort((a, b) => b.count - a.count).slice(0, 5);
-  const healthCount = projectRows.filter((row) => row.status === "On track").length;
-  const overdueCount = metrics.overdueTasks.length;
-  const averageCompletion = projectRows.length ? Math.round(projectRows.reduce((sum, row) => sum + row.progress, 0) / projectRows.length) : 0;
+
+  const completedTaskCount = serverAnalytics?.completed_tasks ?? metrics.doneTasks.length;
+  const totalTaskCount = serverAnalytics?.total_tasks ?? metrics.tasks.length;
+  const overallCompletion = totalTaskCount > 0
+    ? Math.round((completedTaskCount / totalTaskCount) * 100)
+    : null;
+  const overdueCount = serverAnalytics?.overdue_tasks ?? metrics.overdueTasks.length;
+  const progressNote = totalTaskCount > 0
+    ? completedTaskCount + " of " + totalTaskCount + " tasks · count-based"
+    : "No tasks yet";
 
   return (
     <div className="ref-page">
-      <PageHeading eyebrow="WORKSPACE PERFORMANCE" title="Project analytics" subtitle="A live summary calculated from your projects, tasks, assignments, and activity." action={<span className="ref-live-indicator"><i /> Live workspace data</span>} />
+      <PageHeading eyebrow="WORKSPACE PERFORMANCE" title="Project analytics" subtitle="A live summary calculated from your accessible projects, tasks, assignments, and activity." action={<span className="ref-live-indicator"><i /> Live workspace data</span>} />
       <section className="ref-stat-grid ref-report-stats">
-        <StatCard icon={CheckCircle2} label="Tasks completed" value={metrics.doneTasks.length} note={metrics.completion + "% of all tasks"} tone="green" />
-        <StatCard icon={BarChart3} label="Average project progress" value={averageCompletion + "%"} note={healthCount + " projects on track"} tone="violet" />
-        <StatCard icon={CircleAlert} label="Overdue tasks" value={overdueCount} note="Across all projects" tone="orange" />
+        <StatCard icon={CheckCircle2} label="Tasks completed" value={completedTaskCount} note={totalTaskCount + " total tasks"} tone="green" />
+        <StatCard icon={BarChart3} label="Overall completion" value={overallCompletion == null ? "—" : overallCompletion + "%"} note={progressNote} tone="violet" />
+        <StatCard icon={CircleAlert} label="Overdue tasks" value={overdueCount} note="Open tasks past due" tone="orange" />
         <StatCard icon={Users} label="Team members" value={metrics.users.length} note={totalAssigned + " active assignments"} tone="blue" />
       </section>
+      <p className="ref-panel-footnote ref-report-method-note">Overall completion is completed tasks ÷ all accessible tasks. Each task counts once; projects with no tasks do not lower the workspace percentage.</p>
 
       <section className="ref-panel feature-analytics-history">
-        <div className="ref-panel-title"><h2><Activity size={16} /> Historical productivity</h2><button className="secondary-button" type="button" onClick={() => analyticsApi.exportCsv(historyFrom, historyTo).catch((error) => setHistoryError(error.message || "Could not export analytics."))} disabled={!history.length}>Export CSV</button></div>
+        <div className="ref-panel-title">
+          <h2><Activity size={16} /> Completion trend</h2>
+          <button className="secondary-button" type="button" onClick={() => analyticsApi.exportCsv(historyFrom, historyTo).catch((error) => setHistoryError(error.message || "Could not export analytics."))} disabled={!history.length || historyLoading}>Export CSV</button>
+        </div>
         <div className="feature-analytics-filters">
           <label>From<input type="date" value={historyFrom} max={historyTo} onChange={(event) => setHistoryFrom(event.target.value)} /></label>
           <label>To<input type="date" value={historyTo} min={historyFrom} max={defaultTo} onChange={(event) => setHistoryTo(event.target.value)} /></label>
         </div>
         {historyError && <p className="auth-error" role="alert">{historyError}</p>}
-        {historyLoading ? <p className="feature-muted">Loading daily snapshots…</p> : history.length ? <>
-          <div className="feature-history-chart">{history.slice(-21).map((row) => {
-            const completion = row.total_tasks ? Math.round(row.completed_tasks / row.total_tasks * 100) : 0;
-            return <div className="feature-history-column" key={row.snapshot_date} title={row.snapshot_date + ": " + completion + "% completed"}>
-              <strong>{completion}%</strong><span><i style={{ height: completion + "%" }} /></span><small>{row.snapshot_date.slice(5)}</small>
-            </div>;
-          })}</div>
-          <div className="ref-health-table feature-history-table">
-            <div className="ref-health-head"><span>Date</span><span>Tasks</span><span>Completed</span><span>Overdue / Unassigned</span></div>
-            {history.slice(-10).reverse().map((row) => <div className="ref-health-row" key={row.snapshot_date}>
-              <strong>{row.snapshot_date}</strong><span>{row.total_tasks}</span><span>{row.completed_tasks}</span><span>{row.overdue_tasks} / {row.unassigned_tasks}</span>
-            </div>)}
-          </div>
-        </> : <p className="ref-empty-copy">Daily snapshots appear here as your workspace is used. Historical reporting starts after the first scheduled snapshot.</p>}
+        {historyLoading ? (
+          <p className="feature-muted" role="status">Loading daily snapshots…</p>
+        ) : history.length ? (
+          <>
+            <div className="analytics-trend-summary" aria-live="polite">
+              <div><span>Latest snapshot</span><strong>{trendLatest ? trendLatest.percentage + "%" : "—"}</strong></div>
+              <div><span>Change over shown period</span><strong className={trendChange > 0 ? "analytics-trend-up" : trendChange < 0 ? "analytics-trend-down" : ""}>{trendLatest ? (trendChange > 0 ? "+" : "") + trendChange + " pp" : "—"}</strong></div>
+              <div><span>Snapshots shown</span><strong>{trendPoints.length}</strong></div>
+            </div>
+            <div className="analytics-trend-chart">
+              <svg
+                className="analytics-trend-svg"
+                viewBox="0 0 760 228"
+                role="img"
+                aria-label={trendLatest
+                  ? "Daily task completion from " + formatSnapshotDate(trendPoints[0].snapshot_date) + " to " + formatSnapshotDate(trendLatest.snapshot_date) + ". Latest snapshot: " + trendLatest.completed + " of " + trendLatest.total + " tasks complete, " + trendLatest.percentage + " percent."
+                  : "No chartable daily snapshots."}
+              >
+                <title>Daily completed-task percentage. Each task counts once.</title>
+                <defs>
+                  <linearGradient id="cf-analytics-area" x1="0" x2="0" y1="0" y2="1">
+                    <stop offset="0%" stopColor="var(--purple)" stopOpacity="0.22" />
+                    <stop offset="100%" stopColor="var(--purple)" stopOpacity="0.015" />
+                  </linearGradient>
+                </defs>
+                {[0, 25, 50, 75, 100].map((tick) => {
+                  const y = 178 - (tick / 100) * 148;
+                  return <g key={tick}>
+                    <line className="analytics-trend-grid" x1="58" y1={y} x2="710" y2={y} />
+                    <text className="analytics-trend-axis" x="44" y={y + 4} textAnchor="end">{tick}%</text>
+                  </g>;
+                })}
+                {trendPoints.length > 0 && <>
+                  <path className="analytics-trend-area" d={trendAreaPath} />
+                  <path className="analytics-trend-line" d={trendLinePath} pathLength="100" />
+                  {trendPoints.map((point) => (
+                    <circle className="analytics-trend-point" key={point.snapshot_date} cx={point.x} cy={point.y} r="4.5">
+                      <title>{point.snapshot_date}: {point.completed} of {point.total} tasks complete ({point.percentage}%)</title>
+                    </circle>
+                  ))}
+                  {trendLabels.map((point, index) => (
+                    <text className="analytics-trend-axis analytics-trend-date" key={point.snapshot_date} x={point.x} y="216" textAnchor={index === 0 ? "start" : index === trendLabels.length - 1 ? "end" : "middle"}>
+                      {formatSnapshotDate(point.snapshot_date)}
+                    </text>
+                  ))}
+                </>}
+              </svg>
+            </div>
+            <p className="ref-chart-note">Daily workspace snapshots · completed tasks ÷ total tasks · most recent 30 available snapshots in the selected range.</p>
+            <div className="ref-health-table feature-history-table">
+              <div className="ref-health-head"><span>Date</span><span>Tasks</span><span>Completed</span><span>Overdue / Unassigned</span></div>
+              {history.slice(-10).reverse().map((row) => <div className="ref-health-row" key={row.snapshot_date}>
+                <strong>{row.snapshot_date}</strong><span>{row.total_tasks}</span><span>{row.completed_tasks}</span><span>{row.overdue_tasks} / {row.unassigned_tasks}</span>
+              </div>)}
+            </div>
+          </>
+        ) : <p className="ref-empty-copy">Daily snapshots appear here as your workspace is used. Historical reporting starts after the first scheduled snapshot.</p>}
       </section>
 
       {serverAnalytics && (
@@ -373,28 +488,37 @@ export function WorkspaceReports({ data, realtimeVersion = 0 }) {
         </section>
       )}
       <section className="ref-panel">
-        <PanelTitle icon={FolderKanban} title="Project health overview" />
-        {projectRows.length ? <div className="ref-health-table">
-          <div className="ref-health-head"><span>Project</span><span>Progress</span><span>Status</span><span>Tasks</span></div>
-          {projectRows.map((row) => <div className="ref-health-row" key={row.board.id}>
-            <strong>{row.board.name}</strong>
-            <div className="ref-health-progress"><ProgressBar value={row.progress} /><span>{row.progress}%</span></div>
-            <span className={"ref-health-status " + row.status.toLowerCase().replace(/\s+/g, "-")}>{row.status}</span>
-            <span className="ref-health-task-count">{row.done}/{row.tasks.length} complete{row.overdue ? " · " + row.overdue + " overdue" : ""}</span>
-          </div>)}
-        </div> : <p className="ref-empty-copy">Create a project to start tracking workspace health.</p>}
+        <PanelTitle icon={FolderKanban} title="Project progress by board" />
+        {projectRows.length ? (
+          <>
+            <div className="ref-health-table">
+              <div className="ref-health-head"><span>Project</span><span>Progress</span><span>Status</span><span>Tasks</span></div>
+              {projectRows.map((row) => <div className="ref-health-row" key={row.board.id}>
+                <strong>{row.board.name}</strong>
+                <div className="ref-health-progress"><ProgressBar value={row.progress} label={row.board.name + ": " + row.done + " of " + row.tasks.length + " tasks complete"} /><span>{row.progress}%</span></div>
+                <span className={"ref-health-status " + row.status.toLowerCase().replace(/\s+/g, "-")}>{row.status}</span>
+                <span className="ref-health-task-count">{row.done}/{row.tasks.length} complete{row.overdue ? " · " + row.overdue + " overdue" : ""}</span>
+              </div>)}
+            </div>
+            <p className="ref-panel-footnote">Progress is task-count based. “Overdue” means at least one open task has passed its due date; “Complete” means every task is complete.</p>
+          </>
+        ) : <p className="ref-empty-copy">Create a project to start tracking workspace health.</p>}
       </section>
 
       <div className="ref-report-grid">
         <section className="ref-panel">
           <PanelTitle icon={Activity} title="Weekly workspace activity" />
           <p className="ref-chart-note">Recorded workspace updates over the last seven days</p>
-          <div className="ref-week-chart">{weekly.map((item) => <div className="ref-week-column" key={item.date}><strong>{item.count}</strong><span className="ref-week-track"><i style={{ height: (item.count / weeklyMax * 100) + "%" }} /></span><small>{item.day}</small></div>)}</div>
+          <div className="ref-week-chart" role="img" aria-label={"Recorded workspace updates: " + weekly.map((item) => item.day + " " + item.count).join(", ")}>
+            {weekly.map((item) => <div className="ref-week-column" key={item.date} aria-hidden="true">
+              <strong>{item.count}</strong><span className="ref-week-track"><i style={{ height: (item.count / weeklyMax * 100) + "%" }} /></span><small>{item.day}</small>
+            </div>)}
+          </div>
         </section>
         <section className="ref-panel">
           <PanelTitle icon={Users} title="Workload distribution" />
           <p className="ref-chart-note">Open task assignments by team member</p>
-          {workload.length ? <div className="ref-workload-list ref-report-workload">{workload.map(({ user, count }) => <div className="ref-workload-row" key={user.id}><Avatar name={user.full_name} small /><span className="ref-workload-name">{user.full_name}</span><ProgressBar value={totalAssigned ? count / totalAssigned * 100 : 0} /><strong>{count}</strong></div>)}</div> : <p className="ref-empty-copy">No open task assignments yet.</p>}
+          {workload.length ? <div className="ref-workload-list ref-report-workload">{workload.map(({ user, count }) => <div className="ref-workload-row" key={user.id}><Avatar name={user.full_name} small /><span className="ref-workload-name">{user.full_name}</span><ProgressBar value={totalAssigned ? count / totalAssigned * 100 : 0} label={user.full_name + ": " + count + " of " + totalAssigned + " open assignments"} /><strong>{count}</strong></div>)}</div> : <p className="ref-empty-copy">No open task assignments yet.</p>}
         </section>
       </div>
       <p className="ref-panel-footnote ref-report-footnote">Reports use live workspace records. No estimated revenue, time tracking, or forecast figures are shown.</p>

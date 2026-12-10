@@ -82,6 +82,7 @@ const navigation = [
 ];
 
 const demoNavigationIds = new Set(["Overview", "Projects", "Activity"]);
+const isCompletedList = (list) => /^(done|complete|completed|closed|resolved)$/i.test((list?.name || "").trim());
 
 function initials(name) {
   return (name || "U").split(" ").map((part) => part[0]).join("").slice(0, 2).toUpperCase();
@@ -170,7 +171,7 @@ function ActivityList({ events, users }) {
 }
 
 function OverviewPage({ data, onOpenBoard, onOpenTask, onCreateTask, onNavigate }) {
-  const doneListIds = data.lists.filter((list) => list.name.toLowerCase() === "done").map((list) => list.id);
+  const doneListIds = data.lists.filter(isCompletedList).map((list) => list.id);
   const completed = data.tasks.filter((task) => doneListIds.includes(task.list_id)).length;
   const openTasks = data.tasks.length - completed;
   const today = new Date().toISOString().slice(0, 10);
@@ -1772,9 +1773,11 @@ export default function App() {
         )}
 
         <main className="page-content" id="main-content" tabIndex={-1}>
-          <Suspense fallback={<div className="page-loading-state" role="status">Loading workspace section…</div>}>
-            {renderPage()}
-          </Suspense>
+          <div className="cf-page-transition" key={activeView === "Board" ? "Board-" + (activeBoardId || "none") : activeView}>
+            <Suspense fallback={<div className="page-loading-state" role="status">Loading workspace section…</div>}>
+              {renderPage()}
+            </Suspense>
+          </div>
         </main>
         <footer className="page-footer"><span>CampusForge Teams</span><span>Plan better. Collaborate smarter. Build together.</span></footer>
       </div>
