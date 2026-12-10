@@ -172,25 +172,21 @@ struct WorkspaceEventEnvelopeOwned {
     event: WorkspaceEvent,
 }
 
-/// Relay cross-instance workspace notifications into the local WebSocket
-/// broadcast channel. PostgreSQL NOTIFY is a signal only; persistent data
-/// remains in PostgreSQL and clients reload through the authorized REST API.
-pub async fn run_postgres_workspace_listener(state: AppState, listener_database_url: String) {
-    let mut listener = loop {
-        match PgListener::connect(&listener_database_url).await {
-            Ok(mut listener) => {
-                match listener.listen("campusforge_workspace_events").await {
-                    Ok(()) => break listener,
-                    Err(error) => {
-                        tracing::error!(%error, "Could not subscribe to workspace events");
-                    }
-                }
-            }
-            Err(error) => tracing::error!(%error, "Could not connect workspace event listener"),
-        }
-        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
-    };
+/// Subscribe using a session-affine connection. Neon transaction-pooler connections
+/// cannot keep LISTEN subscriptions pinned to one PostgreSQL server session.
+async fn connect_workspace_listener(database_url: &str) -> Result<PgListener, sqlx::Error> {
+    let mut listener = PgListener::connect(database_url).await?;
+    listener.listen("campusforge_workspace_events").await?;
+    Ok(listener)
+}
 
+/// Forward notifications from PostgreSQL into this process's WebSocket broadcast channel.
+/// PostgreSQL NOTIFY is a signal only; persistent data remains in PostgreSQL.
+async fn relay_workspace_notifications(
+    state: AppState,
+    listener_database_url: String,
+    mut listener: PgListener,
+) {
     loop {
         match listener.recv().await {
             Ok(message) => {
@@ -209,11 +205,11 @@ pub async fn run_postgres_workspace_listener(state: AppState, listener_database_
                 tracing::warn!(%error, "Workspace event listener disconnected; reconnecting");
                 tokio::time::sleep(std::time::Duration::from_secs(2)).await;
                 loop {
-                    match PgListener::connect(&listener_database_url).await {
-                        Ok(mut next) => match next.listen("campusforge_workspace_events").await {
-                            Ok(()) => { listener = next; break; }
-                            Err(error) => tracing::error!(%error, "Could not restore workspace event subscription"),
-                        },
+                    match connect_workspace_listener(&listener_database_url).await {
+                        Ok(next) => {
+                            listener = next;
+                            break;
+                        }
                         Err(error) => tracing::error!(%error, "Could not reconnect workspace event listener"),
                     }
                     tokio::time::sleep(std::time::Duration::from_secs(3)).await;
@@ -221,6 +217,20 @@ pub async fn run_postgres_workspace_listener(state: AppState, listener_database_
             }
         }
     }
+}
+
+/// Relay cross-instance workspace notifications into the local WebSocket
+/// broadcast channel. The listener connection must remain session-affine.
+pub async fn run_postgres_workspace_listener(state: AppState, listener_database_url: String) {
+    let listener = loop {
+        match connect_workspace_listener(&listener_database_url).await {
+            Ok(listener) => break listener,
+            Err(error) => tracing::error!(%error, "Could not connect or subscribe workspace event listener"),
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+    };
+
+    relay_workspace_notifications(state, listener_database_url, listener).await;
 }
 
 /// Remove expired rate-limit keys periodically so the shared table remains bounded.
@@ -274,6 +284,195 @@ mod postgres_listener_tests {
         assert_eq!(notification.channel(), channel);
         assert_eq!(notification.payload(), payload);
 
+        pool.close().await;
+    }
+}
+
+
+
+#[cfg(test)]
+mod live_websocket_delivery_tests {
+    use super::{connect_workspace_listener, relay_workspace_notifications, AppState};
+    use crate::{
+        auth::{issue_token, persist_session},
+        realtime,
+        storage::StorageService,
+    };
+    use futures_util::{SinkExt, StreamExt};
+    use serde_json::Value;
+    use std::time::Duration;
+    use tokio::{net::TcpListener, time::timeout};
+    use tokio_tungstenite::{
+        connect_async,
+        tungstenite::{client::IntoClientRequest, http::header, Message},
+    };
+    use uuid::Uuid;
+
+    /// Exercises the complete cross-instance delivery path:
+    /// authenticated WebSocket -> workspace broadcast receiver <- PostgreSQL LISTEN/NOTIFY.
+    #[tokio::test]
+    async fn live_websocket_receives_cross_instance_workspace_event() {
+        let Ok(database_url) = std::env::var("DATABASE_URL") else {
+            eprintln!("Skipping live WebSocket delivery test: DATABASE_URL is not configured");
+            return;
+        };
+
+        let pool = crate::db::connect_and_migrate(&database_url)
+            .await
+            .expect("the integration database should be migrated");
+
+        let user_id = Uuid::new_v4();
+        let workspace_id = Uuid::new_v4();
+        let email = format!("realtime-{}@campusforge.test", Uuid::new_v4());
+        sqlx::query("INSERT INTO users (id,email,full_name) VALUES ($1,$2,'Realtime Integration Test')")
+            .bind(user_id)
+            .bind(&email)
+            .execute(&pool)
+            .await
+            .expect("test user should be created");
+        sqlx::query("INSERT INTO workspaces (id,name,owner_id) VALUES ($1,'Realtime Integration Test',$2)")
+            .bind(workspace_id)
+            .bind(user_id)
+            .execute(&pool)
+            .await
+            .expect("test workspace should be created");
+        sqlx::query(
+            "INSERT INTO workspace_members (workspace_id,user_id,role)
+             VALUES ($1,$2,'owner')",
+        )
+        .bind(workspace_id)
+        .bind(user_id)
+        .execute(&pool)
+        .await
+        .expect("test workspace membership should be created");
+
+        let secret = "campusforge-realtime-integration-test-signing-key-2026";
+        let (token, _expires_in, session_id, expires_at) =
+            issue_token(user_id, &email, secret).expect("test session token should be issued");
+        persist_session(&pool, user_id, session_id, expires_at)
+            .await
+            .expect("test session should be persisted");
+
+        let listener_database_url = crate::db::session_affine_database_url(&database_url)
+            .expect("the listener URL should be valid");
+        // Await LISTEN registration before opening the WebSocket or publishing.
+        let pg_listener = connect_workspace_listener(&listener_database_url)
+            .await
+            .expect("the PostgreSQL listener should subscribe");
+        let websocket_storage = StorageService::from_env()
+            .await
+            .expect("test WebSocket storage should initialize");
+        let websocket_state = AppState::new(pool.clone(), secret.to_owned(), websocket_storage);
+        let listener_task = tokio::spawn(relay_workspace_notifications(
+            websocket_state.clone(),
+            listener_database_url.clone(),
+            pg_listener,
+        ));
+
+        // A distinct AppState simulates a second API instance publishing the event.
+        let publisher_storage = StorageService::from_env()
+            .await
+            .expect("test publisher storage should initialize");
+        let publisher_state = AppState::new(pool.clone(), secret.to_owned(), publisher_storage);
+
+        let app = realtime::router().with_state(websocket_state);
+        let tcp_listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("the test WebSocket server should bind");
+        let address = tcp_listener.local_addr().expect("the listener address should exist");
+        let server_task = tokio::spawn(async move {
+            axum::serve(tcp_listener, app)
+                .await
+                .expect("the test WebSocket server should run");
+        });
+
+        let mut request = format!("ws://{address}/")
+            .into_client_request()
+            .expect("the WebSocket request should be valid");
+        request.headers_mut().insert(
+            header::ORIGIN,
+            "http://localhost:5173".parse().expect("valid test origin"),
+        );
+        request.headers_mut().insert(
+            header::COOKIE,
+            format!("campusforge_session={token}")
+                .parse()
+                .expect("valid session cookie"),
+        );
+        let (mut socket, _) = connect_async(request)
+            .await
+            .expect("an authenticated client should connect");
+
+        socket
+            .send(Message::Text(
+                serde_json::json!({
+                    "type": "authenticate",
+                    "workspace_id": workspace_id,
+                })
+                .to_string()
+                .into(),
+            ))
+            .await
+            .expect("the client should authenticate to its workspace");
+
+        let ready = timeout(Duration::from_secs(5), socket.next())
+            .await
+            .expect("the WebSocket should become ready promptly")
+            .expect("the server should keep the WebSocket open")
+            .expect("the ready frame should be valid");
+        assert!(
+            matches!(ready, Message::Text(ref text) if serde_json::from_str::<Value>(text).map(|v| v["type"] == "ready").unwrap_or(false)),
+            "the server should confirm the authenticated workspace subscription"
+        );
+
+        let event_type = format!("integration_delivery_{}", Uuid::new_v4().simple());
+        publisher_state.publish_user_workspace_event(
+            workspace_id,
+            None,
+            Some(user_id),
+            event_type.clone(),
+            "Cross-instance WebSocket delivery integration check",
+        );
+
+        let delivered = timeout(Duration::from_secs(8), async {
+            loop {
+                let frame = socket.next().await.expect("WebSocket should remain open")
+                    .expect("WebSocket frame should be valid");
+                if let Message::Text(text) = frame {
+                    let value: Value = serde_json::from_str(&text)
+                        .expect("workspace event frame should be valid JSON");
+                    if value["type"] == "workspace_event"
+                        && value["event"]["workspace_id"] == workspace_id.to_string()
+                        && value["event"]["event_type"] == event_type
+                    {
+                        break true;
+                    }
+                }
+            }
+        })
+        .await
+        .expect("the event published by the second instance should reach the live WebSocket");
+        assert!(delivered);
+
+        let _ = socket.close(None).await;
+        server_task.abort();
+        listener_task.abort();
+
+        // Remove only the synthetic integration-test records.
+        let _ = sqlx::query("DELETE FROM workspace_presence WHERE workspace_id=$1")
+            .bind(workspace_id)
+            .execute(&pool)
+            .await;
+        sqlx::query("DELETE FROM workspaces WHERE id=$1")
+            .bind(workspace_id)
+            .execute(&pool)
+            .await
+            .expect("test workspace should be cleaned up");
+        sqlx::query("DELETE FROM users WHERE id=$1")
+            .bind(user_id)
+            .execute(&pool)
+            .await
+            .expect("test user should be cleaned up");
         pool.close().await;
     }
 }
