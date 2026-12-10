@@ -487,7 +487,7 @@ function TeamPage({ data, invitations, canManageInvites, canManageRoles, onInvit
               </label>
             </div>
             <div className="dialog-actions">
-              <span className="muted-copy">The invite must be accepted by an account using this email.</span>
+              <span className="muted-copy">The invite must be accepted through Google using this verified email address.</span>
               <button className="primary-button" type="submit" disabled={sending || !email.trim()}>{sending ? "Creating…" : "Create invite link"}</button>
             </div>
             {inviteError && <p className="auth-error" role="alert">{inviteError}</p>}
