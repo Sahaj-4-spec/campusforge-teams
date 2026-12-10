@@ -195,3 +195,434 @@
   .analytics-trend-summary strong { font-size: 15px; }
   .analytics-trend-axis, .analytics-trend-date { font-size: 9px; }
 }
+
+
+/* Demo-ready overview dashboard: decisive hierarchy, real task values, compact
+   charts, and a calm entrance sequence that works with the existing themes. */
+.cf-dashboard-page { gap: 19px; }
+.cf-dashboard-heading-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.cf-dashboard-page .ref-page-heading { align-items: center; }
+.cf-dashboard-page .cf-dashboard-kpis { margin-bottom: 0; }
+.cf-dashboard-page .ref-stat-card {
+  min-height: 124px;
+  padding: 16px 17px;
+  border-radius: 15px;
+}
+.cf-dashboard-page .ref-stat-card > strong {
+  margin-top: 13px;
+  font-size: clamp(25px, 2vw, 30px);
+}
+.cf-dashboard-insight-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.02fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: stretch;
+}
+.cf-dashboard-completion-panel,
+.cf-dashboard-activity-panel,
+.cf-dashboard-projects-panel,
+.cf-dashboard-tasks-panel,
+.cf-dashboard-recent-panel {
+  min-width: 0;
+  padding: 19px 20px;
+  border-radius: 15px;
+}
+.cf-dashboard-panel-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 13px;
+}
+.cf-dashboard-panel-heading h2 {
+  margin: 4px 0 0;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 780;
+  letter-spacing: -.35px;
+}
+.cf-dashboard-panel-heading .ref-text-action { flex: 0 0 auto; }
+.cf-dashboard-completion-content {
+  display: flex;
+  min-height: 174px;
+  align-items: center;
+  gap: clamp(18px, 3vw, 34px);
+}
+.cf-dashboard-ring-wrap {
+  position: relative;
+  display: grid;
+  width: 154px;
+  height: 154px;
+  flex: 0 0 154px;
+  place-items: center;
+}
+.cf-dashboard-ring { width: 100%; height: 100%; overflow: visible; }
+.cf-dashboard-ring-track {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 10;
+}
+.cf-dashboard-ring-value {
+  fill: none;
+  stroke: var(--accent-lime);
+  stroke-width: 10;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 880ms cubic-bezier(.22, 1, .36, 1);
+}
+.cf-dashboard-ring-center {
+  position: absolute;
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+}
+.cf-dashboard-ring-center strong {
+  color: var(--ink);
+  font-size: 29px;
+  font-weight: 850;
+  letter-spacing: -1.2px;
+  font-variant-numeric: tabular-nums;
+}
+.cf-dashboard-ring-center span {
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+.cf-dashboard-completion-copy { min-width: 0; flex: 1; }
+.cf-dashboard-completion-copy > strong {
+  display: block;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 760;
+  line-height: 1.45;
+}
+.cf-dashboard-completion-copy > p {
+  margin: 5px 0 13px;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.55;
+}
+.cf-dashboard-completion-legend {
+  display: grid;
+  gap: 8px;
+}
+.cf-dashboard-completion-legend > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 10px;
+}
+.cf-dashboard-completion-legend i {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+}
+.cf-legend-complete { background: var(--accent-lime); }
+.cf-legend-open { background: var(--purple); }
+.cf-dashboard-completion-legend strong {
+  margin-left: auto;
+  color: var(--ink);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.cf-dashboard-completion-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: 13px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 9px;
+}
+.cf-dashboard-activity-total {
+  color: var(--ink);
+  font-size: 21px;
+  font-weight: 830;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.cf-dashboard-activity-total small {
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 650;
+}
+.cf-dashboard-activity-chart {
+  display: grid;
+  height: 166px;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  align-items: end;
+  gap: clamp(7px, 1.25vw, 16px);
+  padding: 5px 5px 0;
+}
+.cf-dashboard-activity-column {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  height: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+}
+.cf-dashboard-activity-column > strong {
+  color: var(--muted);
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+}
+.cf-dashboard-activity-track {
+  display: flex;
+  width: min(100%, 34px);
+  height: 112px;
+  align-items: flex-end;
+  overflow: hidden;
+  border-radius: 7px 7px 3px 3px;
+  background: color-mix(in srgb, var(--purple) 9%, var(--surface));
+}
+.cf-dashboard-activity-track i {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  border-radius: 7px 7px 3px 3px;
+  background: linear-gradient(180deg, var(--purple), var(--accent-lime));
+  transform-origin: bottom center;
+}
+.cf-dashboard-activity-column > small {
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 650;
+}
+.cf-dashboard-today-label {
+  position: absolute;
+  bottom: -15px;
+  color: var(--purple);
+  font-size: 7px;
+  font-weight: 800;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+.cf-dashboard-activity-panel .ref-chart-note {
+  margin-top: 10px;
+  font-size: 9px;
+}
+.cf-dashboard-main-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.32fr) minmax(290px, .78fr);
+  align-items: stretch;
+  gap: 14px;
+}
+.cf-dashboard-project-table { display: grid; }
+.cf-dashboard-project-head {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1.3fr) minmax(115px, 1fr) minmax(85px, .7fr) 14px;
+  align-items: center;
+  gap: 10px;
+  min-height: 31px;
+  color: var(--muted);
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.cf-dashboard-project-row {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  grid-template-columns: 34px minmax(0, 1.3fr) minmax(115px, 1fr) minmax(85px, .7fr) 14px;
+  align-items: center;
+  gap: 10px;
+  min-height: 68px;
+  padding: 9px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  color: inherit;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background 160ms ease, transform 160ms ease;
+}
+.cf-dashboard-project-row:hover {
+  background: color-mix(in srgb, var(--purple) 4%, transparent);
+  transform: translateX(2px);
+}
+.cf-dashboard-project-row .ref-project-mark {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+}
+.cf-dashboard-project-name {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+.cf-dashboard-project-name strong {
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 10px;
+  font-weight: 760;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cf-dashboard-project-name small,
+.cf-dashboard-project-progress-top small,
+.cf-dashboard-project-meta small {
+  color: var(--muted);
+  font-size: 8px;
+}
+.cf-dashboard-project-progress { display: grid; min-width: 0; gap: 7px; }
+.cf-dashboard-project-progress-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 5px;
+}
+.cf-dashboard-project-progress-top strong {
+  color: var(--ink);
+  font-size: 10px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.cf-dashboard-project-progress .ref-progress { height: 6px; }
+.cf-dashboard-project-meta { display: grid; justify-items: start; gap: 4px; }
+.cf-dashboard-status {
+  display: inline-flex;
+  max-width: 100%;
+  padding: 4px 7px;
+  border-radius: 6px;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--muted) 10%, transparent);
+  font-size: 8px;
+  font-weight: 760;
+  white-space: nowrap;
+}
+.cf-dashboard-status-complete {
+  color: #347d59;
+  background: #e9f6ec;
+}
+.cf-dashboard-status-overdue {
+  color: #9a5a30;
+  background: #fff0e3;
+}
+.cf-dashboard-status-in-progress {
+  color: #6658ad;
+  background: #f0edff;
+}
+.cf-dashboard-task-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px 13px;
+  margin-top: 13px;
+  padding-top: 11px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 9px;
+}
+.cf-dashboard-task-summary strong { color: var(--ink); }
+.cf-dashboard-secondary-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 14px;
+}
+.cf-dashboard-secondary-grid > * { min-width: 0; }
+.cf-dashboard-data-note {
+  margin-top: -5px;
+  font-size: 9px;
+}
+.cf-dashboard-page .ref-panel-title h2 { font-size: 13px; }
+.cf-dashboard-page .ref-workload-row { grid-template-columns: 28px minmax(70px, 1fr) minmax(70px, 1.1fr) 20px; }
+:root[data-theme="dark"] .cf-dashboard-status-complete {
+  color: #a8dfc0;
+  background: #1f3b31;
+}
+:root[data-theme="dark"] .cf-dashboard-status-overdue {
+  color: #f2b890;
+  background: #423023;
+}
+:root[data-theme="dark"] .cf-dashboard-status-in-progress {
+  color: #c5b9ff;
+  background: #332d50;
+}
+@keyframes cf-dashboard-bar-rise {
+  from { transform: scaleY(.04); }
+  to { transform: scaleY(1); }
+}
+@keyframes cf-dashboard-ring-reveal {
+  from { stroke-dashoffset: var(--cf-ring-circumference, 302); }
+}
+.cf-page-transition .cf-dashboard-page .ref-stat-card {
+  animation: cf-card-enter 400ms cubic-bezier(.2, .72, .28, 1) both;
+}
+.cf-page-transition .cf-dashboard-page .ref-stat-grid > :nth-child(2) { animation-delay: 45ms; }
+.cf-page-transition .cf-dashboard-page .ref-stat-grid > :nth-child(3) { animation-delay: 90ms; }
+.cf-page-transition .cf-dashboard-page .ref-stat-grid > :nth-child(4) { animation-delay: 135ms; }
+.cf-page-transition .cf-dashboard-insight-grid > * {
+  animation: cf-card-enter 430ms cubic-bezier(.2, .72, .28, 1) 170ms both;
+}
+.cf-page-transition .cf-dashboard-insight-grid > :nth-child(2) { animation-delay: 230ms; }
+.cf-page-transition .cf-dashboard-ring-value {
+  animation: cf-dashboard-ring-reveal 900ms cubic-bezier(.22, 1, .36, 1) 250ms both;
+}
+.cf-page-transition .cf-dashboard-activity-column:nth-child(1) i { animation: cf-dashboard-bar-rise 570ms ease-out 220ms both; }
+.cf-page-transition .cf-dashboard-activity-column:nth-child(2) i { animation: cf-dashboard-bar-rise 570ms ease-out 260ms both; }
+.cf-page-transition .cf-dashboard-activity-column:nth-child(3) i { animation: cf-dashboard-bar-rise 570ms ease-out 300ms both; }
+.cf-page-transition .cf-dashboard-activity-column:nth-child(4) i { animation: cf-dashboard-bar-rise 570ms ease-out 340ms both; }
+.cf-page-transition .cf-dashboard-activity-column:nth-child(5) i { animation: cf-dashboard-bar-rise 570ms ease-out 380ms both; }
+.cf-page-transition .cf-dashboard-activity-column:nth-child(6) i { animation: cf-dashboard-bar-rise 570ms ease-out 420ms both; }
+.cf-page-transition .cf-dashboard-activity-column:nth-child(7) i { animation: cf-dashboard-bar-rise 570ms ease-out 460ms both; }
+.cf-page-transition .cf-dashboard-main-grid > * { animation: cf-card-enter 420ms ease-out 300ms both; }
+.cf-page-transition .cf-dashboard-secondary-grid > * { animation: cf-card-enter 420ms ease-out 350ms both; }
+
+@media (max-width: 1120px) {
+  .cf-dashboard-insight-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .cf-dashboard-main-grid { grid-template-columns: minmax(0, 1fr) minmax(270px, .8fr); }
+  .cf-dashboard-completion-content { gap: 16px; }
+  .cf-dashboard-ring-wrap { width: 132px; height: 132px; flex-basis: 132px; }
+}
+@media (max-width: 860px) {
+  .cf-dashboard-main-grid { grid-template-columns: minmax(0, 1fr); }
+  .cf-dashboard-project-head { display: none; }
+}
+@media (max-width: 720px) {
+  .cf-dashboard-page { gap: 13px; }
+  .cf-dashboard-page .ref-page-heading { align-items: flex-start; }
+  .cf-dashboard-heading-actions { width: 100%; justify-content: space-between; }
+  .cf-dashboard-insight-grid,
+  .cf-dashboard-secondary-grid { grid-template-columns: minmax(0, 1fr); }
+  .cf-dashboard-completion-content { justify-content: center; }
+  .cf-dashboard-activity-panel { min-height: 245px; }
+}
+@media (max-width: 560px) {
+  .cf-dashboard-page .ref-stat-card { min-height: 108px; padding: 12px; }
+  .cf-dashboard-page .ref-stat-note { font-size: 8px; }
+  .cf-dashboard-completion-content { align-items: flex-start; gap: 11px; }
+  .cf-dashboard-ring-wrap { width: 112px; height: 112px; flex-basis: 112px; }
+  .cf-dashboard-ring-center strong { font-size: 24px; }
+  .cf-dashboard-project-row {
+    grid-template-columns: 32px minmax(0, 1fr) 14px;
+    gap: 7px;
+  }
+  .cf-dashboard-project-progress,
+  .cf-dashboard-project-meta { grid-column: 2 / 3; }
+  .cf-dashboard-project-progress { margin-top: -1px; }
+  .cf-dashboard-project-meta { display: none; }
+  .cf-dashboard-project-row .ref-row-arrow { grid-column: 3 / 4; grid-row: 1 / 2; }
+  .cf-dashboard-activity-chart { gap: 6px; }
+  .cf-dashboard-activity-track { width: min(100%, 30px); }
+  .cf-dashboard-activity-column > small { font-size: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cf-dashboard-page *,
+  .cf-dashboard-ring-value {
+    animation: none !important;
+    transition: none !important;
+  }
+}

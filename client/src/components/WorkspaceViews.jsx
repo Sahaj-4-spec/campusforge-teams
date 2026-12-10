@@ -6,7 +6,14 @@ import {
 import { analyticsApi } from "../lib/api.js";
 
 const safeArray = (value) => Array.isArray(value) ? value : [];
-const todayKey = () => new Date().toISOString().slice(0, 10);
+const localDateKey = (value) => {
+  const date = value instanceof Date ? value : new Date(value);
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
+const todayKey = () => localDateKey(new Date());
 const isDoneList = (list) => /^(done|complete|completed|closed|resolved)$/i.test((list?.name || "").trim());
 const listName = (task, lists) => lists.find((list) => list.id === task.list_id)?.name || "Unsorted";
 const initials = (value) => (value || "Member").trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
@@ -43,7 +50,8 @@ function getWorkspaceMetrics(data) {
   const today = todayKey();
   const week = new Date();
   week.setDate(week.getDate() + 7);
-  const dueSoon = openTasks.filter((task) => task.due_date && task.due_date >= today && task.due_date <= week.toISOString().slice(0, 10));
+  const weekKey = localDateKey(week);
+  const dueSoon = openTasks.filter((task) => task.due_date && task.due_date >= today && task.due_date <= weekKey);
   const inProgress = openTasks.filter((task) => /progress|doing|active/i.test(listName(task, lists))).length;
   const completion = tasks.length ? Math.round(doneTasks.length / tasks.length * 100) : 0;
   return { tasks, lists, boards, users, assignments, events, doneListIds, doneTasks, doneIds, openTasks, overdueTasks, dueSoon, inProgress, completion };
@@ -96,22 +104,34 @@ function ProgressBar({ value, tone = "lime", label = "Progress" }) {
   );
 }
 
-function BoardSummary({ board, index, metrics, onOpenBoard }) {
-  const boardTasks = metrics.tasks.filter((task) => task.board_id === board.id);
-  const completed = boardTasks.filter((task) => metrics.doneIds.has(task.id)).length;
-  const progress = boardTasks.length ? Math.round(completed / boardTasks.length * 100) : 0;
+function BoardSummary({ projectRow, index, onOpenBoard }) {
+  const { board, tasks, completed, overdue } = projectRow;
+  const progress = tasks.length ? Math.round(completed / tasks.length * 100) : 0;
+  const status = !tasks.length
+    ? "No tasks"
+    : completed === tasks.length
+      ? "Complete"
+      : overdue
+        ? "Overdue"
+        : "In progress";
   const palette = ["lime", "violet", "blue", "orange"];
   const tone = palette[index % palette.length];
   return (
-    <button className="ref-project-row" type="button" onClick={() => onOpenBoard(board)}>
-      <span className={"ref-project-mark ref-mark-" + tone}><FolderKanban size={18} /></span>
-      <span className="ref-project-main">
+    <button className="cf-dashboard-project-row" type="button" onClick={() => onOpenBoard(board)}>
+      <span className={"ref-project-mark ref-mark-" + tone}><FolderKanban size={17} /></span>
+      <span className="cf-dashboard-project-name">
         <strong>{board.name}</strong>
-        <small>{board.description || (boardTasks.length + " tasks in this project")}</small>
-        <ProgressBar value={progress} tone={tone} />
+        <small>{board.description || (tasks.length + " tasks in this project")}</small>
       </span>
-      <span className="ref-project-result"><strong>{progress}%</strong><small>{completed}/{boardTasks.length} done</small></span>
-      <ArrowRight size={16} className="ref-row-arrow" />
+      <span className="cf-dashboard-project-progress">
+        <span className="cf-dashboard-project-progress-top"><strong>{progress}%</strong><small>{completed}/{tasks.length} done</small></span>
+        <ProgressBar value={progress} label={board.name + ": " + completed + " of " + tasks.length + " tasks complete"} tone={tone} />
+      </span>
+      <span className="cf-dashboard-project-meta">
+        <span className={"cf-dashboard-status cf-dashboard-status-" + status.toLowerCase().replace(/\s+/g, "-")}>{status}</span>
+        <small>{overdue ? overdue + " overdue" : tasks.length - completed + " open"}</small>
+      </span>
+      <ArrowUpRight size={16} className="ref-row-arrow" />
     </button>
   );
 }
@@ -140,11 +160,17 @@ function ActivityLine({ event, users, compact = false }) {
 }
 
 function WorkloadPanel({ metrics, title = "Team workload" }) {
-  const counts = metrics.users.map((user) => {
-    const assigned = new Set(metrics.assignments.filter((row) => row.user_id === user.id).map((row) => row.task_id));
-    const count = metrics.openTasks.filter((task) => assigned.has(task.id)).length;
-    return { user, count };
-  }).sort((a, b) => b.count - a.count).slice(0, 5);
+  const openTaskIds = new Set(metrics.openTasks.map((task) => task.id));
+  const assignedCounts = new Map(metrics.users.map((user) => [user.id, 0]));
+  for (const assignment of metrics.assignments) {
+    if (openTaskIds.has(assignment.task_id) && assignedCounts.has(assignment.user_id)) {
+      assignedCounts.set(assignment.user_id, assignedCounts.get(assignment.user_id) + 1);
+    }
+  }
+  const counts = metrics.users.map((user) => ({
+    user,
+    count: assignedCounts.get(user.id) || 0
+  })).filter((item) => item.count > 0).sort((a, b) => b.count - a.count).slice(0, 5);
   const max = Math.max(1, ...counts.map((item) => item.count));
   return (
     <section className="ref-panel">
@@ -156,7 +182,7 @@ function WorkloadPanel({ metrics, title = "Team workload" }) {
           <ProgressBar value={count / max * 100} />
           <strong>{count}</strong>
         </div>
-      ))}</div> : <p className="ref-empty-copy">Team workload will appear when members are added.</p>}
+      ))}</div> : <p className="ref-empty-copy">{metrics.users.length ? "No open assigned work in this workspace." : "Team workload will appear when members are added."}</p>}
       <p className="ref-panel-footnote">Open tasks assigned to each member</p>
     </section>
   );
@@ -164,66 +190,184 @@ function WorkloadPanel({ metrics, title = "Team workload" }) {
 
 export function DashboardOverview({ data, currentUser, onOpenBoard, onOpenTask, onCreateTask, onNavigate, demoMode = false }) {
   const metrics = getWorkspaceMetrics(data);
-  const myTaskIds = new Set(metrics.assignments.filter((assignment) => assignment.user_id === data.current_user_id).map((assignment) => assignment.task_id));
-  const recentTasks = metrics.openTasks.filter((task) => myTaskIds.has(task.id)).sort((a, b) => (a.due_date || "9999").localeCompare(b.due_date || "9999")).slice(0, 4);
-  const events = [...metrics.events].sort((a, b) => new Date(b.created_at) - new Date(a.created_at)).slice(0, 4);
+  const myTaskIds = new Set(metrics.assignments
+    .filter((assignment) => assignment.user_id === data.current_user_id)
+    .map((assignment) => assignment.task_id));
+  const recentTasks = metrics.openTasks
+    .filter((task) => myTaskIds.has(task.id))
+    .sort((a, b) => (a.due_date || "9999").localeCompare(b.due_date || "9999"))
+    .slice(0, 4);
+  const events = [...metrics.events]
+    .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+    .slice(0, 5);
   const firstName = (currentUser?.full_name || "there").split(/\s+/)[0];
   const today = new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric" }).format(new Date());
+  const workspaceName = data.workspaces?.find((item) => item.id === data.current_workspace_id)?.name || "Your workspace";
+
+  // Aggregate once so the seven-column activity chart scales in O(events + 7).
+  const activityByDay = new Map();
+  for (const event of metrics.events) {
+    const key = localDateKey(event.created_at);
+    activityByDay.set(key, (activityByDay.get(key) || 0) + 1);
+  }
+  const weeklyActivity = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date();
+    date.setHours(0, 0, 0, 0);
+    date.setDate(date.getDate() - (6 - index));
+    const key = localDateKey(date);
+    return {
+      key,
+      day: new Intl.DateTimeFormat(undefined, { weekday: "short" }).format(date),
+      date: new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(date),
+      count: activityByDay.get(key) || 0
+    };
+  });
+  const activityTotal = weeklyActivity.reduce((sum, item) => sum + item.count, 0);
+  const activityMax = Math.max(1, ...weeklyActivity.map((item) => item.count));
+  const circumference = 2 * Math.PI * 48;
+  const completionOffset = circumference * (1 - metrics.completion / 100);
+
+  const projectTasks = new Map();
+  for (const task of metrics.tasks) {
+    const current = projectTasks.get(task.board_id) || [];
+    current.push(task);
+    projectTasks.set(task.board_id, current);
+  }
+  const projectRows = metrics.boards.map((board) => {
+    const tasks = projectTasks.get(board.id) || [];
+    const completed = tasks.filter((task) => metrics.doneIds.has(task.id)).length;
+    const overdue = tasks.filter((task) => isOverdue(task, metrics.doneIds)).length;
+    return { board, tasks, completed, overdue };
+  });
+  const workspaceCompletionNote = metrics.tasks.length
+    ? metrics.doneTasks.length + " of " + metrics.tasks.length + " tasks complete"
+    : "Add tasks to calculate delivery progress";
 
   return (
-    <div className="ref-page">
+    <div className="ref-page cf-dashboard-page">
       <PageHeading
-        eyebrow={today.toUpperCase() + "  ·  " + (data.workspaces?.find((item) => item.id === data.current_workspace_id)?.name || "YOUR WORKSPACE").toUpperCase()}
-        title="Project pulse"
-        subtitle={"Good to see you, " + firstName + ". Here's the latest across your projects and team."}
-        action={<button className="ref-primary-button" type="button" onClick={onCreateTask}><Plus size={16} /> New task</button>}
+        eyebrow={today.toUpperCase() + "  ·  " + workspaceName.toUpperCase()}
+        title={"Good to see you, " + firstName}
+        subtitle="Your workspace at a glance — progress, deadlines, and the work that needs attention."
+        action={
+          <div className="cf-dashboard-heading-actions">
+            {!demoMode && <span className="ref-live-indicator"><i /> Live workspace data</span>}
+            <button className="ref-primary-button" type="button" onClick={onCreateTask}><Plus size={16} /> New task</button>
+          </div>
+        }
       />
 
-      <section className="ref-highlight-grid" aria-label="Workspace highlights">
-        <article className="ref-highlight-card ref-highlight-lime">
-          <div><span className="ref-highlight-label"><Zap size={14} /> Delivery pace</span><ArrowUpRight size={16} /></div>
-          <strong>{metrics.doneTasks.length}</strong>
-          <p>Tasks completed across your workspace</p>
-          <span className="ref-highlight-foot"><CheckCircle2 size={13} /> {metrics.completion}% overall completion</span>
-        </article>
-        <article className="ref-highlight-card ref-highlight-dark">
-          <div><span className="ref-highlight-label"><CalendarDays size={14} /> Coming up</span><ArrowUpRight size={16} /></div>
-          <strong>{metrics.dueSoon.length}</strong>
-          <p>Open tasks due in the next seven days</p>
-          <span className="ref-highlight-foot"><Clock3 size={13} /> Keep the next milestones visible</span>
-        </article>
-        <article className="ref-highlight-card ref-highlight-soft">
-          <div><span className="ref-highlight-label"><CircleAlert size={14} /> Needs attention</span><ArrowUpRight size={16} /></div>
-          <strong>{metrics.overdueTasks.length}</strong>
-          <p>Overdue tasks that may need a follow-up</p>
-          <span className="ref-highlight-foot">{metrics.overdueTasks.length ? "Review overdue work with the team" : "No overdue tasks right now"}</span>
-        </article>
-      </section>
-
-      <section className="ref-stat-grid" aria-label="Project analytics">
-        <StatCard icon={CheckCircle2} label="Tasks completed" value={metrics.doneTasks.length} note={metrics.completion + "% complete"} tone="green" />
+      <section className="ref-stat-grid cf-dashboard-kpis" aria-label="Workspace key metrics">
+        <StatCard icon={CheckCircle2} label="Completed tasks" value={metrics.doneTasks.length} note={metrics.tasks.length ? metrics.completion + "% of all tasks" : "No tasks yet"} tone="green" />
         <StatCard icon={ListTodo} label="Open tasks" value={metrics.openTasks.length} note={metrics.inProgress + " in progress"} tone="ink" />
-        <StatCard icon={FolderKanban} label="Active projects" value={metrics.boards.length} note="Workspace boards" tone="violet" />
-        <StatCard icon={Users} label="Team members" value={metrics.users.length} note="Active workspace" tone="blue" />
+        <StatCard icon={CalendarDays} label="Due in 7 days" value={metrics.dueSoon.length} note="Upcoming deadlines" tone="violet" />
+        <StatCard icon={CircleAlert} label="Overdue tasks" value={metrics.overdueTasks.length} note={metrics.overdueTasks.length ? "Needs follow-up" : "No overdue work"} tone="orange" />
       </section>
 
-      <div className="ref-content-grid">
-        <section className="ref-panel ref-projects-panel">
-          <PanelTitle icon={FolderKanban} title="Your projects" action={<button type="button" className="ref-text-action" onClick={() => onNavigate("Projects")}>View all <ArrowUpRight size={14} /></button>} />
-          {metrics.boards.length ? <div className="ref-project-list">{metrics.boards.map((board, index) => <BoardSummary key={board.id} board={board} index={index} metrics={metrics} onOpenBoard={onOpenBoard} />)}</div> : <div className="ref-empty"><FolderKanban size={22} /><strong>No projects yet</strong><span>Create your first project board to start planning work.</span><button className="ref-outline-button" type="button" onClick={() => onNavigate("Projects")}>Go to projects</button></div>}
-        </section>
+      <section className="cf-dashboard-insight-grid" aria-label="Delivery and team activity">
+        <article className="ref-panel cf-dashboard-completion-panel">
+          <div className="cf-dashboard-panel-heading">
+            <div><span className="ref-section-label">DELIVERY OVERVIEW</span><h2>Workspace completion</h2></div>
+            <button type="button" className="ref-text-action" onClick={() => onNavigate("Reports")}>View analytics <ArrowUpRight size={14} /></button>
+          </div>
+          <div className="cf-dashboard-completion-content">
+            <div className="cf-dashboard-ring-wrap">
+              <svg className="cf-dashboard-ring" viewBox="0 0 120 120" role="img" aria-label={metrics.tasks.length ? metrics.completion + " percent of workspace tasks completed" : "No tasks available to calculate completion"}>
+                <circle className="cf-dashboard-ring-track" cx="60" cy="60" r="48" />
+                <circle
+                  className="cf-dashboard-ring-value"
+                  cx="60" cy="60" r="48"
+                  strokeDasharray={circumference}
+                  strokeDashoffset={completionOffset}
+                  style={{ "--cf-ring-circumference": circumference }}
+                  transform="rotate(-90 60 60)"
+                />
+              </svg>
+              <div className="cf-dashboard-ring-center">
+                <strong>{metrics.tasks.length ? metrics.completion + "%" : "—"}</strong>
+                <span>{metrics.tasks.length ? "complete" : "no tasks"}</span>
+              </div>
+            </div>
+            <div className="cf-dashboard-completion-copy">
+              <strong>{workspaceCompletionNote}</strong>
+              <p>Each task counts once. Empty projects do not change the workspace completion rate.</p>
+              <div className="cf-dashboard-completion-legend">
+                <span><i className="cf-legend-complete" /> Completed <strong>{metrics.doneTasks.length}</strong></span>
+                <span><i className="cf-legend-open" /> Still open <strong>{metrics.openTasks.length}</strong></span>
+              </div>
+              <div className="cf-dashboard-completion-footer">
+                <span>{metrics.boards.length} projects</span>
+                <span>{metrics.users.length} team members</span>
+              </div>
+            </div>
+          </div>
+        </article>
 
-        <section className="ref-panel">
-          <PanelTitle icon={ListTodo} title="My tasks" action={!demoMode && <button className="ref-text-action" type="button" onClick={() => onNavigate("My Tasks")}>Open list <ArrowUpRight size={14} /></button>} />
-          {recentTasks.length ? <div className="ref-task-list">{recentTasks.map((task) => <TaskLine key={task.id} task={task} lists={metrics.lists} onOpenTask={onOpenTask} />)}</div> : <p className="ref-empty-copy">You’re all caught up. New open tasks will show here.</p>}
-        </section>
+        <article className="ref-panel cf-dashboard-activity-panel">
+          <div className="cf-dashboard-panel-heading">
+            <div><span className="ref-section-label">TEAM MOMENTUM</span><h2>Activity this week</h2></div>
+            <span className="cf-dashboard-activity-total">{activityTotal} <small>updates</small></span>
+          </div>
+          <div className="cf-dashboard-activity-chart" role="img" aria-label={"Workspace activity in the last seven days: " + weeklyActivity.map((item) => item.date + " " + item.count + " updates").join(", ")}>
+            {weeklyActivity.map((item, index) => (
+              <div className="cf-dashboard-activity-column" key={item.key} title={item.date + ": " + item.count + " workspace updates"}>
+                <strong>{item.count}</strong>
+                <span className="cf-dashboard-activity-track"><i style={{ height: (item.count / activityMax * 100) + "%" }} /></span>
+                <small>{item.day}</small>
+                {index === 6 && <span className="cf-dashboard-today-label">Today</span>}
+              </div>
+            ))}
+          </div>
+          <p className="ref-chart-note">Recorded project and task updates over the last seven days. Counts come from the workspace activity feed.</p>
+        </article>
+      </section>
 
-        <WorkloadPanel metrics={metrics} />
-        <section className="ref-panel">
-          <PanelTitle icon={Activity} title="Recent activity" action={<button className="ref-text-action" type="button" onClick={() => onNavigate("Activity")}>Timeline <ArrowUpRight size={14} /></button>} />
+      <section className="cf-dashboard-main-grid">
+        <article className="ref-panel cf-dashboard-projects-panel">
+          <PanelTitle
+            icon={FolderKanban}
+            title="Project delivery"
+            action={<button type="button" className="ref-text-action" onClick={() => onNavigate("Projects")}>All projects <ArrowUpRight size={14} /></button>}
+          />
+          <div className="cf-dashboard-project-table">
+            <div className="cf-dashboard-project-head"><span aria-hidden="true" /><span>Project</span><span>Completion</span><span>Status</span><span aria-hidden="true" /></div>
+            {projectRows.length ? projectRows.map((projectRow, index) => (
+              <BoardSummary key={projectRow.board.id} projectRow={projectRow} index={index} onOpenBoard={onOpenBoard} />
+            )) : (
+              <div className="ref-empty"><FolderKanban size={22} /><strong>No projects yet</strong><span>Create your first project board to start planning work.</span><button className="ref-outline-button" type="button" onClick={() => onNavigate("Projects")}>Go to projects</button></div>
+            )}
+          </div>
+          {projectRows.length > 0 && <p className="ref-panel-footnote">Progress is based on completed tasks divided by total tasks in each project.</p>}
+        </article>
+
+        <article className="ref-panel cf-dashboard-tasks-panel">
+          <PanelTitle
+            icon={ListTodo}
+            title="My tasks"
+            action={!demoMode && <button className="ref-text-action" type="button" onClick={() => onNavigate("My Tasks")}>Open list <ArrowUpRight size={14} /></button>}
+          />
+          {recentTasks.length ? (
+            <div className="ref-task-list">{recentTasks.map((task) => <TaskLine key={task.id} task={task} lists={metrics.lists} onOpenTask={onOpenTask} />)}</div>
+          ) : <p className="ref-empty-copy">You’re all caught up. Open tasks assigned to you will appear here.</p>}
+          <div className="cf-dashboard-task-summary">
+            <span><strong>{metrics.dueSoon.length}</strong> due this week</span>
+            <span><strong>{metrics.overdueTasks.length}</strong> overdue across workspace</span>
+          </div>
+        </article>
+      </section>
+
+      <section className="cf-dashboard-secondary-grid">
+        <WorkloadPanel metrics={metrics} title="Team workload" />
+        <article className="ref-panel cf-dashboard-recent-panel">
+          <PanelTitle
+            icon={Activity}
+            title="Recent activity"
+            action={<button className="ref-text-action" type="button" onClick={() => onNavigate("Activity")}>Timeline <ArrowUpRight size={14} /></button>}
+          />
           {events.length ? <div className="ref-activity-list">{events.map((event) => <ActivityLine key={event.id} event={event} users={metrics.users} compact />)}</div> : <p className="ref-empty-copy">Project and task updates will appear here as your team works.</p>}
-        </section>
-      </div>
+        </article>
+      </section>
+      <p className="ref-panel-footnote cf-dashboard-data-note">Live workspace records · {metrics.tasks.length} tasks · {metrics.boards.length} projects · Activity refreshed with workspace updates.</p>
     </div>
   );
 }
