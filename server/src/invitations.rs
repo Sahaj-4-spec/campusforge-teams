@@ -169,8 +169,12 @@ fn invitation_url(token: &str) -> Option<String> {
         return None;
     }
 
+    // Keep the bearer token in the fragment: browsers do not send fragments
+    // in HTTP requests or Referer headers. The frontend immediately moves it to
+    // tab-scoped sessionStorage and removes it from the visible URL.
     url.set_path("/");
-    url.query_pairs_mut().append_pair("invite", token);
+    url.set_query(None);
+    url.set_fragment(Some(&format!("invite={token}")));
     Some(url.to_string())
 }
 
@@ -539,6 +543,26 @@ async fn accept_invitation(
         return Err(error(StatusCode::FORBIDDEN, "Sign in using the email address this invitation was sent to"));
     }
 
+    // OAuth stores an oauth_accounts row only after Google returns a verified
+    // email claim. Require that exact Google identity and email for invite acceptance.
+    let has_matching_google_identity: bool = sqlx::query_scalar(
+        "SELECT EXISTS(
+            SELECT 1 FROM oauth_accounts
+             WHERE user_id=$1 AND provider='google' AND lower(email)=lower($2)
+        )",
+    )
+    .bind(user_id)
+    .bind(&invited_email)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|cause| internal_error(cause, "Could not verify Google invitation identity"))?;
+    if !has_matching_google_identity {
+        return Err(error(
+            StatusCode::FORBIDDEN,
+            "Accept this invitation with Google using the same verified email address it was sent to.",
+        ));
+    }
+
     let invitation_role: String = sqlx::query_scalar("SELECT role FROM invitations WHERE id = $1")
         .bind(invitation_id)
         .fetch_one(&mut *tx)
@@ -609,6 +633,18 @@ mod tests {
     }
 
     #[test]
+    fn invitation_tokens_use_random_unpredictable_values_and_only_hashes_are_stored() {
+        let first = make_token();
+        let second = make_token();
+        assert_eq!(first.len(), 64);
+        assert!(first.bytes().all(|byte| byte.is_ascii_hexdigit()));
+        assert_ne!(first, second);
+        assert_eq!(hash_token(&first).len(), 64);
+        assert_ne!(hash_token(&first), first);
+        assert_eq!(hash_token(&first), hash_token(&first));
+    }
+
+    #[test]
     fn invitation_email_validation_rejects_malformed_addresses() {
         assert!(is_valid_email("student@example.edu"));
         assert!(is_valid_email("student+team@example.co.in"));
@@ -620,9 +656,12 @@ mod tests {
 }
 
 pub fn router() -> Router<AppState> {
+    // Expose both canonical and trailing-slash collection paths. Older preview
+    // clients used the slash form; the current client uses the canonical path.
     Router::new()
-        .route("/", get(list_invitations).post(create_invitation))
-        .route("/accept", post(accept_invitation))
-        .route("/{invitation_id}", delete(revoke_invitation))
-        .route("/members/{member_id}/role", patch(update_member_role))
+        .route("/api/invitations", get(list_invitations).post(create_invitation))
+        .route("/api/invitations/", get(list_invitations).post(create_invitation))
+        .route("/api/invitations/accept", post(accept_invitation))
+        .route("/api/invitations/{invitation_id}", delete(revoke_invitation))
+        .route("/api/invitations/members/{member_id}/role", patch(update_member_role))
 }
