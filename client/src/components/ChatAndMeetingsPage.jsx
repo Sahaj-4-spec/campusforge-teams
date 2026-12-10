@@ -197,7 +197,7 @@ export function ChatAndMeetingsPage({ data, realtimeVersion = 0 }) {
       chatRequestRef.current += 1;
       notesRequestRef.current += 1;
     };
-  }, [tab, chatMode, boardId, conversationId, realtimeVersion]);
+  }, [tab, chatMode, boardId, conversationId]);
 
   useEffect(() => {
     if (tab !== "chat") return undefined;
@@ -214,6 +214,14 @@ export function ChatAndMeetingsPage({ data, realtimeVersion = 0 }) {
       const event = payload.event;
       if (event.event_type === "presence_joined" || event.event_type === "presence_left") {
         refreshPresence();
+      }
+      const teamMessageEvents = new Set(["chat_message_created", "chat_message_updated", "chat_message_deleted"]);
+      const directMessageEvents = new Set(["direct_message_created", "direct_message_updated", "direct_message_deleted"]);
+      const relevantTeamMessage = chatMode === "team" && teamMessageEvents.has(event.event_type) &&
+        (event.board_id || null) === (boardId || null);
+      const relevantDirectMessage = chatMode === "direct" && directMessageEvents.has(event.event_type);
+      if (tab === "chat" && (relevantTeamMessage || relevantDirectMessage)) {
+        loadChat();
       }
       if (event.event_type === "typing_indicator" &&
           event.actor_user_id !== data.current_user_id &&
@@ -236,7 +244,7 @@ export function ChatAndMeetingsPage({ data, realtimeVersion = 0 }) {
       typingTimers.forEach((timer) => window.clearTimeout(timer));
       typingTimers.clear();
     };
-  }, [tab, chatMode, boardId, data.current_user_id]);
+  }, [tab, chatMode, boardId, conversationId, data.current_user_id]);
 
   async function startDirectConversation(userId) {
     if (!userId) return;
