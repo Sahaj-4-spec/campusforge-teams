@@ -20,6 +20,15 @@ use crate::{auth::{AuthUser, WorkspaceUser}, roadmap, state::AppState};
 
 const MAX_UPLOAD_BYTES: usize = 10 * 1024 * 1024;
 
+fn validate_upload_purpose(is_voice_message: bool, original_name: &str, media_type: &str) -> Result<(), &'static str> {
+    let uses_voice_name = original_name.starts_with("campusforge-voice-");
+    let is_audio = media_type.starts_with("audio/");
+    if is_voice_message != uses_voice_name || is_voice_message != is_audio {
+        return Err("Voice attachments must use the chat voice-message upload flow");
+    }
+    Ok(())
+}
+
 struct TemporaryUpload {
     path: PathBuf,
 }
@@ -177,9 +186,8 @@ async fn scan_upload(path: &PathBuf) -> Result<&'static str, String> {
     Err("Malware scanner returned an unexpected response".to_string())
 }
 
-async fn validate_upload_content(path: &PathBuf, extension: &str) -> Result<(), String> {
-    let bytes = tokio::fs::read(path).await.map_err(|error| error.to_string())?;
-    let matches = match extension {
+fn upload_content_matches(extension: &str, bytes: &[u8]) -> bool {
+    match extension {
         "pdf" => bytes.starts_with(b"%PDF-"),
         "png" => bytes.starts_with(b"\x89PNG\r\n\x1a\n"),
         "jpg" | "jpeg" => bytes.starts_with(&[0xff, 0xd8, 0xff]),
@@ -187,9 +195,20 @@ async fn validate_upload_content(path: &PathBuf, extension: &str) -> Result<(), 
         "webp" => bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP",
         "zip" | "docx" | "xlsx" | "pptx" => bytes.starts_with(b"PK\x03\x04"),
         "doc" | "xls" | "ppt" => bytes.starts_with(&[0xd0,0xcf,0x11,0xe0,0xa1,0xb1,0x1a,0xe1]),
-        _ => std::str::from_utf8(&bytes).is_ok(),
-    };
-    if matches { Ok(()) } else { Err("The file content does not match its extension".to_string()) }
+        "webm" => bytes.starts_with(b"\x1a\x45\xdf\xa3"),
+        "ogg" => bytes.starts_with(b"OggS"),
+        "mp4" | "m4a" => bytes.len() >= 12 && &bytes[4..8] == b"ftyp",
+        _ => std::str::from_utf8(bytes).is_ok(),
+    }
+}
+
+async fn validate_upload_content(path: &PathBuf, extension: &str) -> Result<(), String> {
+    let bytes = tokio::fs::read(path).await.map_err(|error| error.to_string())?;
+    if upload_content_matches(extension, &bytes) {
+        Ok(())
+    } else {
+        Err("The file content does not match its extension".to_string())
+    }
 }
 
 async fn reserve_workspace_storage(
@@ -1110,6 +1129,7 @@ async fn files_list(
         "SELECT id, workspace_id, board_id, task_id, uploaded_by, original_name, media_type,
                 size_bytes, checksum_sha256, scan_status, created_at
          FROM workspace_files wf WHERE workspace_id=$1 AND is_deleting=FALSE
+           AND original_name NOT LIKE 'campusforge-voice-%'
            AND (board_id IS NULL OR EXISTS(SELECT 1 FROM board_members bm WHERE bm.board_id=wf.board_id AND bm.user_id=$2)
              OR EXISTS(SELECT 1 FROM workspace_members wm WHERE wm.workspace_id=wf.workspace_id AND wm.user_id=$2 AND wm.role IN ('owner','admin')))
            AND (task_id IS NULL OR EXISTS(SELECT 1 FROM tasks t JOIN lists l ON l.id=t.list_id JOIN board_members bm ON bm.board_id=l.board_id WHERE t.id=wf.task_id AND bm.user_id=$2)
@@ -1133,6 +1153,7 @@ async fn files_upload(
     let mut task_id: Option<Uuid> = None;
     let mut original_name = String::new();
     let mut media_type = "application/octet-stream".to_string();
+    let mut voice_message_upload = false;
     let mut temp_upload: Option<TemporaryUpload> = None;
     let mut size_bytes: i64 = 0;
     let mut checksum = String::new();
@@ -1148,6 +1169,13 @@ async fn files_upload(
             "task_id" => {
                 let value = field.text().await.map_err(|_| fail(StatusCode::BAD_REQUEST, "Invalid task reference"))?;
                 task_id = Some(Uuid::parse_str(value.trim()).map_err(|_| fail(StatusCode::BAD_REQUEST, "Invalid task reference"))?);
+            }
+            "purpose" => {
+                let value = field.text().await.map_err(|_| fail(StatusCode::BAD_REQUEST, "Invalid upload purpose"))?;
+                if value != "voice_message" {
+                    return Err(fail(StatusCode::BAD_REQUEST, "Unsupported upload purpose"));
+                }
+                voice_message_upload = true;
             }
             "file" => {
                 if temp_upload.is_some() {
@@ -1225,14 +1253,25 @@ async fn files_upload(
         "doc" => "application/msword",
         "xls" => "application/vnd.ms-excel",
         "ppt" => "application/vnd.ms-powerpoint",
+        "webm" => "audio/webm",
+        "ogg" => "audio/ogg",
+        "mp4" | "m4a" => "audio/mp4",
         "txt" | "md" | "csv" | "json" | "rs" | "py" | "js" | "ts" | "jsx" | "tsx" |
         "java" | "c" | "cpp" | "h" | "css" | "sql" | "go" | "html" | "xml" | "yaml" | "yml" =>
             "text/plain; charset=utf-8",
         _ => return Err(fail(StatusCode::BAD_REQUEST, "This file type is not supported")),
     };
+    validate_upload_purpose(voice_message_upload, original_name.trim(), normalized_media_type)
+        .map_err(|message| fail(StatusCode::BAD_REQUEST, message))?;
+    if voice_message_upload && task_id.is_some() {
+        return Err(fail(StatusCode::BAD_REQUEST, "Voice messages can only be attached to chats"));
+    }
 
     validate_upload_content(&temporary.path, &extension).await
         .map_err(|message| fail(StatusCode::BAD_REQUEST, message))?;
+    if normalized_media_type.starts_with("audio/") && size_bytes > 2 * 1024 * 1024 {
+        return Err(fail(StatusCode::PAYLOAD_TOO_LARGE, "Voice messages must not exceed 2 MB"));
+    }
     let scan_status = scan_upload(&temporary.path).await.map_err(|message| {
         tracing::warn!(workspace_id=%workspace_id, %message, "Workspace upload did not pass malware scanning");
         fail(StatusCode::UNPROCESSABLE_ENTITY, message)
@@ -1301,7 +1340,11 @@ async fn files_upload(
     upload_tx.commit().await
         .map_err(|error| internal(error, "Could not commit uploaded file metadata"))?;
 
-    state.publish_workspace_event(workspace_id, board_id, "file_uploaded", format!("uploaded {}", file.original_name));
+    // Voice attachments are chat-private metadata. The subsequent chat-message
+    // event is the only event clients should receive for a voice recording.
+    if !voice_message_upload {
+        state.publish_workspace_event(workspace_id, board_id, "file_uploaded", format!("uploaded {}", file.original_name));
+    }
     Ok((StatusCode::CREATED, Json(file)))
 }
 
@@ -1310,20 +1353,68 @@ async fn file_download(
     WorkspaceUser(user_id, workspace_id): WorkspaceUser,
     Path(file_id): Path<Uuid>,
 ) -> ApiResult<Response<axum::body::Body>> {
-    let row: Option<(String, String, String, String, i64, Option<Uuid>, Option<Uuid>)> = sqlx::query_as(
-        "SELECT storage_key, original_name, media_type, scan_status, size_bytes, board_id, task_id FROM workspace_files WHERE id=$1 AND workspace_id=$2 AND is_deleting=FALSE",
+    let row: Option<(String, String, String, String, i64, Uuid, Option<Uuid>, Option<Uuid>, bool)> = sqlx::query_as(
+        "SELECT storage_key, original_name, media_type, scan_status, size_bytes, uploaded_by, board_id, task_id,
+                original_name LIKE 'campusforge-voice-%'
+           FROM workspace_files WHERE id=$1 AND workspace_id=$2 AND is_deleting=FALSE",
     )
     .bind(file_id)
     .bind(workspace_id)
     .fetch_optional(&state.db)
     .await
     .map_err(|error| internal(error, "Could not load file metadata"))?;
-    let Some((storage_key, original_name, media_type, scan_status, size_bytes, board_id, task_id)) = row else {
+    let Some((storage_key, original_name, media_type, scan_status, size_bytes, uploaded_by, board_id, task_id, is_voice_message)) = row else {
         return Err(fail(StatusCode::NOT_FOUND, "File not found"));
     };
 
-    if let Some(board_id)=board_id { board_in_workspace(&state,user_id,board_id,workspace_id).await?; }
-    if let Some(task_id)=task_id { task_in_workspace(&state,user_id,task_id,workspace_id,false).await?; }
+    if is_voice_message {
+        // Voice objects are private chat attachments, not general workspace files.
+        // A pending upload cannot be downloaded until its chat message is committed.
+        let marker = format!("CFVOICE:1:{}:%", file_id);
+        let context: Option<(Option<Uuid>, Option<Uuid>)> = sqlx::query_as(
+            "SELECT board_id, conversation_id FROM chat_messages
+              WHERE workspace_id=$1 AND body LIKE $2 AND author_id=$3
+                AND deleted_at IS NULL
+              ORDER BY created_at ASC
+              LIMIT 1",
+        )
+        .bind(workspace_id)
+        .bind(marker)
+        .bind(uploaded_by)
+        .fetch_optional(&state.db)
+        .await
+        .map_err(|error| internal(error, "Could not verify voice message access"))?;
+        let Some((voice_board_id, conversation_id)) = context else {
+            return Err(fail(StatusCode::NOT_FOUND, "Voice message not found"));
+        };
+        if task_id.is_some() || (conversation_id.is_some() && board_id.is_some()) ||
+            (conversation_id.is_none() && (board_id != voice_board_id)) {
+            return Err(fail(StatusCode::NOT_FOUND, "Voice message not found"));
+        }
+        if let Some(conversation_id) = conversation_id {
+            let participant: bool = sqlx::query_scalar(
+                "SELECT EXISTS(
+                    SELECT 1 FROM chat_conversations
+                     WHERE id=$1 AND workspace_id=$2
+                       AND (participant_low=$3 OR participant_high=$3)
+                )",
+            )
+            .bind(conversation_id)
+            .bind(workspace_id)
+            .bind(user_id)
+            .fetch_one(&state.db)
+            .await
+            .map_err(|error| internal(error, "Could not verify private voice message access"))?;
+            if !participant {
+                return Err(fail(StatusCode::NOT_FOUND, "Voice message not found"));
+            }
+        } else if let Some(board_id) = voice_board_id {
+            board_in_workspace(&state,user_id,board_id,workspace_id).await?;
+        }
+    } else {
+        if let Some(board_id)=board_id { board_in_workspace(&state,user_id,board_id,workspace_id).await?; }
+        if let Some(task_id)=task_id { task_in_workspace(&state,user_id,task_id,workspace_id,false).await?; }
+    }
     if scan_status == "infected" || (std::env::var("CAMPUSFORGE_REQUIRE_MALWARE_SCAN").ok().is_some_and(|value| value.eq_ignore_ascii_case("true")) && scan_status != "clean") {
         return Err(fail(StatusCode::LOCKED, "File download is unavailable until malware scanning passes"));
     }
@@ -1393,11 +1484,13 @@ async fn file_delete(
     .map_err(|error| internal(error, "Could not schedule file deletion"))?;
 
     sqlx::query("INSERT INTO file_audit_events(workspace_id,file_id,actor_user_id,action,original_name,size_bytes) VALUES($1,$2,$3,'deletion_queued',$4,$5)")
-        .bind(workspace_id).bind(file_id).bind(user_id).bind(original_name).bind(size_bytes)
+        .bind(workspace_id).bind(file_id).bind(user_id).bind(&original_name).bind(size_bytes)
         .execute(&mut *tx).await.map_err(|error|internal(error,"Could not record file deletion audit"))?;
     tx.commit().await.map_err(|error|internal(error,"Could not save file deletion request"))?;
 
-    state.publish_workspace_event(workspace_id, None, "file_deletion_queued", "queued workspace file deletion");
+    if !original_name.starts_with("campusforge-voice-") {
+        state.publish_workspace_event(workspace_id, None, "file_deletion_queued", "queued workspace file deletion");
+    }
     Ok(StatusCode::ACCEPTED)
 }
 
@@ -1749,10 +1842,40 @@ struct PendingFileDeletion {
 /// before making remote object-storage calls. If this process exits, the lease
 /// expires and another worker can safely retry the idempotent delete.
 async fn cleanup_pending_files(state: &AppState) {
-    // Claim a bounded batch atomically, then release the gate and connection
-    // before making remote object-storage calls.
+    // Expire orphaned voice recordings: the upload is a short-lived precursor
+    // to a chat message, not a standalone shared file. If the browser closes
+    // between upload and send, remove that object after a conservative grace period.
     let rows = {
         let _maintenance_guard = state.maintenance_jobs.lock().await;
+        if let Err(error) = sqlx::query(
+            "WITH stale AS (
+                 SELECT wf.id
+                   FROM workspace_files wf
+                  WHERE wf.original_name LIKE 'campusforge-voice-%'
+                    AND wf.is_deleting=FALSE
+                    AND wf.created_at < NOW() - INTERVAL '30 minutes'
+                    AND NOT EXISTS (
+                        SELECT 1
+                          FROM chat_messages cm
+                         WHERE cm.workspace_id=wf.workspace_id
+                           AND cm.author_id=wf.uploaded_by
+                           AND cm.deleted_at IS NULL
+                           AND cm.body LIKE ('CFVOICE:1:' || wf.id::text || ':%')
+                    )
+                  ORDER BY wf.created_at
+                  LIMIT 10
+                  FOR UPDATE SKIP LOCKED
+             )
+             UPDATE workspace_files files
+                SET is_deleting=TRUE, delete_after=NOW(), delete_error=NULL
+               FROM stale
+              WHERE files.id=stale.id",
+        )
+        .execute(&state.db)
+        .await {
+            tracing::warn!(%error, "Could not queue expired unattached voice recordings for cleanup");
+        }
+
         match sqlx::query_as::<_, PendingFileDeletion>(
             "WITH due AS (
                  SELECT id
@@ -1976,6 +2099,41 @@ pub fn router() -> Router<AppState> {
         .route("/analytics", get(analytics))
 }
 
+
+#[cfg(test)]
+mod voice_upload_purpose_tests {
+    use super::validate_upload_purpose;
+
+    #[test]
+    fn voice_uploads_require_the_private_voice_filename_and_audio_type() {
+        assert!(validate_upload_purpose(true, "campusforge-voice-123.webm", "audio/webm").is_ok());
+        assert!(validate_upload_purpose(false, "notes.pdf", "application/pdf").is_ok());
+        assert!(validate_upload_purpose(true, "notes.pdf", "application/pdf").is_err());
+        assert!(validate_upload_purpose(false, "campusforge-voice-123.webm", "audio/webm").is_err());
+        assert!(validate_upload_purpose(false, "notes.webm", "audio/webm").is_err());
+    }
+}
+
+#[cfg(test)]
+mod audio_upload_content_tests {
+    use super::upload_content_matches;
+
+    #[test]
+    fn accepts_supported_audio_container_signatures() {
+        assert!(upload_content_matches("webm", b"\x1a\x45\xdf\xa3webm"));
+        assert!(upload_content_matches("ogg", b"OggS\0\0\0\0"));
+        assert!(upload_content_matches("mp4", b"\0\0\0\x18ftypisom"));
+        assert!(upload_content_matches("m4a", b"\0\0\0\x18ftypM4A "));
+    }
+
+    #[test]
+    fn rejects_audio_content_that_does_not_match_its_extension() {
+        assert!(!upload_content_matches("webm", b"not audio"));
+        assert!(!upload_content_matches("ogg", b"not audio"));
+        assert!(!upload_content_matches("mp4", b"plain text"));
+        assert!(!upload_content_matches("m4a", b"plain text"));
+    }
+}
 
 #[cfg(test)]
 mod clamav_health_probe_tests {
