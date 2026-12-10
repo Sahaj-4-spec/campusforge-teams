@@ -143,3 +143,14 @@
     flex: 1;
   }
 }
+
+.voice-call-privacy {
+  flex-basis: 100%;
+  margin: -3px 0 0 44px;
+  color: #9aa1ad;
+  font-size: 9px;
+  line-height: 1.45;
+}
+@media (max-width: 640px) {
+  .voice-call-privacy { margin-left: 0; }
+}
