@@ -1858,6 +1858,7 @@ async fn cleanup_pending_files(state: &AppState) {
                         SELECT 1
                           FROM chat_messages cm
                          WHERE cm.workspace_id=wf.workspace_id
+                           AND cm.author_id=wf.uploaded_by
                            AND cm.deleted_at IS NULL
                            AND cm.body LIKE ('CFVOICE:1:' || wf.id::text || ':%')
                     )
