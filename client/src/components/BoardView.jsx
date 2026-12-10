@@ -510,9 +510,9 @@ function BoardView({
               <MemoizedTaskCardFace
                 task={activeTask}
                 usersById={usersById}
-                assigneeIds={assigneesByTask[activeTask.id] || []}
+                assigneeIds={assigneesByTask[activeTask.id] || EMPTY_BOARD_TASKS}
                 lists={lists}
-                editors={editingByTask[activeTask.id] || []}
+                editors={editingByTask[activeTask.id] || EMPTY_BOARD_TASKS}
                 onOpen={onOpenTask}
                 onMove={onMoveTask}
               />
