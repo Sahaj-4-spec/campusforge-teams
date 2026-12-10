@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   DndContext,
   DragOverlay,
@@ -25,6 +25,7 @@ import {
   UserRound
 } from "lucide-react";
 import { presenceApi, subscribeWorkspaceSocket } from "../lib/api.js";
+import { EMPTY_BOARD_TASKS, groupTasksByList } from "../lib/boardCollections.js";
 
 function formatDueDate(value) {
   if (!value) return "No due date";
@@ -54,9 +55,9 @@ function getChecklistProgress(task) {
   return { completed, total };
 }
 
-function TaskCardFace({ task, users, assigneeIds, lists = [], editors = [], onOpen, onMove, dragHandleProps }) {
+function TaskCardFace({ task, usersById, assigneeIds, lists = [], editors = [], onOpen, onMove, dragHandleProps }) {
   const assignedUsers = assigneeIds
-    .map((id) => users.find((user) => user.id === id))
+    .map((id) => usersById.get(id))
     .filter(Boolean);
   const checklist = getChecklistProgress(task);
   const label = task.category || task.labels?.[0]?.name || task.label || task.priority || "Task";
@@ -127,7 +128,9 @@ function TaskCardFace({ task, users, assigneeIds, lists = [], editors = [], onOp
   );
 }
 
-function SortableTask({ task, users, assigneeIds, lists, editors = [], onOpen, onMove, movePending = false }) {
+const MemoizedTaskCardFace = memo(TaskCardFace);
+
+function SortableTask({ task, usersById, assigneeIds, lists, editors = [], onOpen, onMove, movePending = false }) {
   const {
     attributes,
     listeners,
@@ -152,9 +155,9 @@ function SortableTask({ task, users, assigneeIds, lists, editors = [], onOpen, o
         (editors.length ? " task-card-being-edited" : "")
       }
     >
-      <TaskCardFace
+      <MemoizedTaskCardFace
         task={task}
-        users={users}
+        usersById={usersById}
         assigneeIds={assigneeIds}
         lists={lists}
         editors={editors}
@@ -166,11 +169,13 @@ function SortableTask({ task, users, assigneeIds, lists, editors = [], onOpen, o
   );
 }
 
+const MemoizedSortableTask = memo(SortableTask);
+
 function BoardColumn({
   list,
   lists,
   tasks,
-  users,
+  usersById,
   assigneesByTask,
   editingByTask,
   onOpenTask,
@@ -191,6 +196,7 @@ function BoardColumn({
   const [savingQuickAdd, setSavingQuickAdd] = useState(false);
   const [quickAddError, setQuickAddError] = useState("");
   const quickAddRef = useRef(null);
+  const taskIds = useMemo(() => tasks.map((task) => task.id), [tasks]);
 
   useEffect(() => {
     if (quickAddOpen) quickAddRef.current?.focus();
@@ -244,16 +250,16 @@ function BoardColumn({
       </header>
 
       <div ref={setNodeRef} className={"column-dropzone" + (isOver ? " column-dropzone-over" : "")} data-list-id={list.id}>
-        <SortableContext items={tasks.map((task) => task.id)} strategy={verticalListSortingStrategy}>
+        <SortableContext items={taskIds} strategy={verticalListSortingStrategy}>
           {tasks.length > 0 ? (
             tasks.map((task) => (
-              <SortableTask
+              <MemoizedSortableTask
                 key={task.id}
                 task={task}
-                users={users}
-                assigneeIds={assigneesByTask[task.id] || []}
+                usersById={usersById}
+                assigneeIds={assigneesByTask[task.id] || EMPTY_BOARD_TASKS}
                 lists={lists}
-                editors={editingByTask[task.id] || []}
+                editors={editingByTask[task.id] || EMPTY_BOARD_TASKS}
                 onOpen={onOpenTask}
                 onMove={onMoveTask}
                 movePending={movePending}
@@ -298,7 +304,23 @@ function BoardColumn({
   );
 }
 
-export default function BoardView({
+function areBoardColumnPropsEqual(previous, next) {
+  const stableProps = [
+    "list", "lists", "tasks", "usersById", "assigneesByTask",
+    "onOpenTask", "onAddTask", "onQuickAddTask", "onMoveTask",
+    "onRenameList", "onDeleteList", "canManageLists", "movePending"
+  ];
+  if (stableProps.some((key) => previous[key] !== next[key])) return false;
+
+  // An editor change should repaint only the column containing that task.
+  return previous.tasks.every(
+    (task) => previous.editingByTask[task.id] === next.editingByTask[task.id]
+  );
+}
+
+const MemoizedBoardColumn = memo(BoardColumn, areBoardColumnPropsEqual);
+
+function BoardView({
   board,
   lists,
   tasks,
@@ -378,6 +400,9 @@ export default function BoardView({
   }, [board.id, currentUserId, users, demoMode]);
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 7 } }));
+  const usersById = useMemo(() => new Map(users.map((user) => [user.id, user])), [users]);
+  const tasksByList = useMemo(() => groupTasksByList(tasks), [tasks]);
+  const tasksById = useMemo(() => new Map(tasks.map((task) => [task.id, task])), [tasks]);
   const assigneesByTask = useMemo(() => {
     return taskAssignees.reduce((result, assignment) => {
       result[assignment.task_id] = result[assignment.task_id] || [];
@@ -386,9 +411,9 @@ export default function BoardView({
     }, {});
   }, [taskAssignees]);
 
-  const activeTask = tasks.find((task) => task.id === activeTaskId) || null;
+  const activeTask = tasksById.get(activeTaskId) || null;
 
-  function handleDragEnd(event) {
+  const handleDragEnd = useCallback((event) => {
     const activeId = String(event.active.id);
     const overId = event.over ? String(event.over.id) : "";
     setActiveTaskId("");
@@ -398,7 +423,7 @@ export default function BoardView({
     if (overId.startsWith("list:")) {
       destinationListId = overId.slice(5);
     } else {
-      const overTask = tasks.find((task) => task.id === overId);
+      const overTask = tasksById.get(overId);
       destinationListId = overTask ? overTask.list_id : "";
     }
     if (!destinationListId) return;
@@ -407,7 +432,14 @@ export default function BoardView({
     Promise.resolve(onMoveTask(activeId, destinationListId, overId))
       .catch(() => {})
       .finally(() => setMovePending(false));
-  }
+  }, [movePending, onMoveTask, tasksById]);
+
+  const handleDragStart = useCallback((event) => {
+    setActiveTaskId(String(event.active.id));
+  }, []);
+  const handleDragCancel = useCallback(() => {
+    setActiveTaskId("");
+  }, []);
 
   return (
     <section className="board-page">
@@ -444,22 +476,20 @@ export default function BoardView({
       <DndContext
         sensors={sensors}
         collisionDetection={closestCorners}
-        onDragStart={(event) => setActiveTaskId(String(event.active.id))}
-        onDragCancel={() => setActiveTaskId("")}
+        onDragStart={handleDragStart}
+        onDragCancel={handleDragCancel}
         onDragEnd={handleDragEnd}
       >
         <div className="kanban-columns" aria-label="Kanban board columns">
           {lists.map((list) => {
-            const columnTasks = tasks
-              .filter((task) => task.list_id === list.id)
-              .sort((a, b) => a.position - b.position);
+            const columnTasks = tasksByList.get(list.id) || EMPTY_BOARD_TASKS;
             return (
-              <BoardColumn
+              <MemoizedBoardColumn
                 key={list.id}
                 list={list}
                 lists={lists}
                 tasks={columnTasks}
-                users={users}
+                usersById={usersById}
                 assigneesByTask={assigneesByTask}
                 editingByTask={editingByTask}
                 onOpenTask={onOpenTask}
@@ -477,9 +507,9 @@ export default function BoardView({
         <DragOverlay dropAnimation={null}>
           {activeTask ? (
             <article className="task-card task-card-overlay">
-              <TaskCardFace
+              <MemoizedTaskCardFace
                 task={activeTask}
-                users={users}
+                usersById={usersById}
                 assigneeIds={assigneesByTask[activeTask.id] || []}
                 lists={lists}
                 editors={editingByTask[activeTask.id] || []}
@@ -493,3 +523,5 @@ export default function BoardView({
     </section>
   );
 }
+
+export default memo(BoardView);
