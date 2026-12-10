@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState } from "react";
 import {
   Check, ChevronDown, FileText, ListChecks, MessageCircle, Mic, Pencil, Pin, Play,
-  Plus, Send, Square, Trash2, Users, X
+  Plus, Send, Square, Trash2
 } from "lucide-react";
 import {
   chatApi, filesApi, meetingNotesApi, presenceApi,
@@ -331,11 +331,13 @@ export function ChatAndMeetingsPage({ data, realtimeVersion = 0 }) {
 
     setError("");
     clearVoicePreview();
+    let acquiredStream = null;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
         video: false
       });
+      acquiredStream = stream;
       const candidates = [
         "audio/webm;codecs=opus",
         "audio/webm",
@@ -387,8 +389,10 @@ export function ChatAndMeetingsPage({ data, realtimeVersion = 0 }) {
         if (elapsed >= 90 && recorder.state === "recording") stopVoiceRecording();
       }, 1000);
     } catch (requestError) {
-      streamRef.current?.getTracks().forEach((track) => track.stop());
+      (streamRef.current || acquiredStream)?.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
+      recorderRef.current = null;
+      setVoiceRecording(false);
       setError(requestError.message || "Could not access the microphone. Check browser permissions.");
     }
   }
