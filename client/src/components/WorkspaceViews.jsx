@@ -104,14 +104,12 @@ function ProgressBar({ value, tone = "lime", label = "Progress" }) {
   );
 }
 
-function BoardSummary({ board, index, metrics, onOpenBoard }) {
-  const boardTasks = metrics.tasks.filter((task) => task.board_id === board.id);
-  const completed = boardTasks.filter((task) => metrics.doneIds.has(task.id)).length;
-  const overdue = boardTasks.filter((task) => isOverdue(task, metrics.doneIds)).length;
-  const progress = boardTasks.length ? Math.round(completed / boardTasks.length * 100) : 0;
-  const status = !boardTasks.length
+function BoardSummary({ projectRow, index, onOpenBoard }) {
+  const { board, tasks, completed, overdue } = projectRow;
+  const progress = tasks.length ? Math.round(completed / tasks.length * 100) : 0;
+  const status = !tasks.length
     ? "No tasks"
-    : completed === boardTasks.length
+    : completed === tasks.length
       ? "Complete"
       : overdue
         ? "Overdue"
@@ -123,15 +121,15 @@ function BoardSummary({ board, index, metrics, onOpenBoard }) {
       <span className={"ref-project-mark ref-mark-" + tone}><FolderKanban size={17} /></span>
       <span className="cf-dashboard-project-name">
         <strong>{board.name}</strong>
-        <small>{board.description || (boardTasks.length + " tasks in this project")}</small>
+        <small>{board.description || (tasks.length + " tasks in this project")}</small>
       </span>
       <span className="cf-dashboard-project-progress">
-        <span className="cf-dashboard-project-progress-top"><strong>{progress}%</strong><small>{completed}/{boardTasks.length} done</small></span>
-        <ProgressBar value={progress} label={board.name + ": " + completed + " of " + boardTasks.length + " tasks complete"} tone={tone} />
+        <span className="cf-dashboard-project-progress-top"><strong>{progress}%</strong><small>{completed}/{tasks.length} done</small></span>
+        <ProgressBar value={progress} label={board.name + ": " + completed + " of " + tasks.length + " tasks complete"} tone={tone} />
       </span>
       <span className="cf-dashboard-project-meta">
         <span className={"cf-dashboard-status cf-dashboard-status-" + status.toLowerCase().replace(/\s+/g, "-")}>{status}</span>
-        <small>{overdue ? overdue + " overdue" : boardTasks.length - completed + " open"}</small>
+        <small>{overdue ? overdue + " overdue" : tasks.length - completed + " open"}</small>
       </span>
       <ArrowUpRight size={16} className="ref-row-arrow" />
     </button>
@@ -162,11 +160,17 @@ function ActivityLine({ event, users, compact = false }) {
 }
 
 function WorkloadPanel({ metrics, title = "Team workload" }) {
-  const counts = metrics.users.map((user) => {
-    const assigned = new Set(metrics.assignments.filter((row) => row.user_id === user.id).map((row) => row.task_id));
-    const count = metrics.openTasks.filter((task) => assigned.has(task.id)).length;
-    return { user, count };
-  }).sort((a, b) => b.count - a.count).slice(0, 5);
+  const openTaskIds = new Set(metrics.openTasks.map((task) => task.id));
+  const assignedCounts = new Map(metrics.users.map((user) => [user.id, 0]));
+  for (const assignment of metrics.assignments) {
+    if (openTaskIds.has(assignment.task_id) && assignedCounts.has(assignment.user_id)) {
+      assignedCounts.set(assignment.user_id, assignedCounts.get(assignment.user_id) + 1);
+    }
+  }
+  const counts = metrics.users.map((user) => ({
+    user,
+    count: assignedCounts.get(user.id) || 0
+  })).sort((a, b) => b.count - a.count).slice(0, 5);
   const max = Math.max(1, ...counts.map((item) => item.count));
   return (
     <section className="ref-panel">
@@ -325,9 +329,9 @@ export function DashboardOverview({ data, currentUser, onOpenBoard, onOpenTask, 
             action={<button type="button" className="ref-text-action" onClick={() => onNavigate("Projects")}>All projects <ArrowUpRight size={14} /></button>}
           />
           <div className="cf-dashboard-project-table">
-            <div className="cf-dashboard-project-head"><span>Project</span><span>Completion</span><span>Status</span></div>
-            {projectRows.length ? projectRows.map(({ board }, index) => (
-              <BoardSummary key={board.id} board={board} index={index} metrics={metrics} onOpenBoard={onOpenBoard} />
+            <div className="cf-dashboard-project-head"><span aria-hidden="true" /><span>Project</span><span>Completion</span><span>Status</span><span aria-hidden="true" /></div>
+            {projectRows.length ? projectRows.map((projectRow, index) => (
+              <BoardSummary key={projectRow.board.id} projectRow={projectRow} index={index} onOpenBoard={onOpenBoard} />
             )) : (
               <div className="ref-empty"><FolderKanban size={22} /><strong>No projects yet</strong><span>Create your first project board to start planning work.</span><button className="ref-outline-button" type="button" onClick={() => onNavigate("Projects")}>Go to projects</button></div>
             )}
