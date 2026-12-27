@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   AlertCircle,
@@ -37,23 +37,59 @@ import {
 } from "lucide-react";
 import AuthScreen from "./components/AuthScreen.jsx";
 import ThemeToggle from "./components/ThemeToggle.jsx";
-import AiAssistantPanel from "./components/AiAssistantPanel.jsx";
-import ProjectPulseDashboard from "./components/ProjectPulseDashboard.jsx";
 import {
   authApi, boardApi, clearStoredWorkspaceId, createWorkspaceSocket,
   getStoredWorkspaceId, setStoredWorkspaceId, setWorkspaceSocketBoard,
   workspaceApi, taskApi, listApi, invitationApi, notificationApi
 } from "./lib/api.js";
 
+// Keep high-churn page components from rerendering when the app shell changes.
+function useStableEvent(callback) {
+  const callbackRef = useRef(callback);
+  callbackRef.current = callback;
+  return useCallback((...args) => callbackRef.current(...args), []);
+}
+
 const projectPulseEnabled = import.meta.env.VITE_CAMPUSFORGE_PROJECT_PULSE_ENABLED === "true";
 const aiAssistantEnabled = import.meta.env.VITE_CAMPUSFORGE_AI_ENABLED === "true";
 import { buildOptimisticTaskMove } from "./lib/taskMove.js";
+import { buildInvitationLink, parseInvitationToken } from "./lib/invitationLink.js";
+
+const PENDING_INVITATION_SESSION_KEY = "campusforge-pending-invitation";
+
+function readPendingInvitationToken() {
+  const token = parseInvitationToken(window.location.search, window.location.hash);
+  if (token) {
+    try {
+      window.sessionStorage.setItem(PENDING_INVITATION_SESSION_KEY, token);
+    } catch {
+      return token;
+    }
+    const cleanUrl = new URL(window.location.href);
+    cleanUrl.searchParams.delete("invite");
+    const fragment = new URLSearchParams(cleanUrl.hash.replace(/^#/, ""));
+    fragment.delete("invite");
+    cleanUrl.hash = fragment.toString() ? "#" + fragment.toString() : "";
+    window.history.replaceState({}, "", cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+  }
+  try {
+    return window.sessionStorage.getItem(PENDING_INVITATION_SESSION_KEY);
+  } catch {
+    return token;
+  }
+}
+
+function clearPendingInvitationToken() {
+  try { window.sessionStorage.removeItem(PENDING_INVITATION_SESSION_KEY); } catch {}
+}
 import { createDemoData, createId, loadDemoData, STORAGE_KEY } from "./data/demoData.js";
 
 const lazyNamed = (loader, exportName) => lazy(() =>
   loader().then((module) => ({ default: module[exportName] }))
 );
 const BoardView = lazy(() => import("./components/BoardView.jsx"));
+const AiAssistantPanel = lazy(() => import("./components/AiAssistantPanel.jsx"));
+const ProjectPulseDashboard = lazy(() => import("./components/ProjectPulseDashboard.jsx"));
 const TaskDialog = lazy(() => import("./components/TaskDialog.jsx"));
 const ProjectDialog = lazy(() => import("./components/ProjectDialog.jsx"));
 const HelpPage = lazy(() => import("./components/HelpPage.jsx"));
@@ -65,7 +101,7 @@ const CalendarPage = lazyNamed(() => import("./components/WorkspaceFeatures.jsx"
 const NotificationsPage = lazyNamed(() => import("./components/WorkspaceFeatures.jsx"), "NotificationsPage");
 const FilesPage = lazyNamed(() => import("./components/WorkspaceFeatures.jsx"), "FilesPage");
 const SaveLockerPage = lazyNamed(() => import("./components/WorkspaceFeatures.jsx"), "SaveLockerPage");
-const ChatAndMeetingsPage = lazyNamed(() => import("./components/WorkspaceFeatures.jsx"), "ChatAndMeetingsPage");
+const ChatAndMeetingsPage = lazyNamed(() => import("./components/ChatAndMeetingsPage.jsx"), "ChatAndMeetingsPage");
 
 const navigation = [
   { id: "Overview", label: "Dashboard", icon: LayoutDashboard },
@@ -458,7 +494,7 @@ function TeamPage({ data, invitations, canManageInvites, canManageRoles, onInvit
               </label>
             </div>
             <div className="dialog-actions">
-              <span className="muted-copy">The invite must be accepted by an account using this email.</span>
+              <span className="muted-copy">The invite must be accepted through Google using this verified email address.</span>
               <button className="primary-button" type="submit" disabled={sending || !email.trim()}>{sending ? "Creating…" : "Create invite link"}</button>
             </div>
             {inviteError && <p className="auth-error" role="alert">{inviteError}</p>}
@@ -768,6 +804,7 @@ export default function App() {
   const [invitations, setInvitations] = useState([]);
   const [loading, setLoading] = useState(() => !hasOAuthError && !isPasswordRecoveryRoute);
   const [loadError, setLoadError] = useState("");
+  const [authNotice, setAuthNotice] = useState("");
   const [activeView, setActiveView] = useState("Overview");
   const [activeBoardId, setActiveBoardId] = useState("");
   const [search, setSearch] = useState("");
@@ -893,12 +930,11 @@ export default function App() {
     const requestGeneration = workspaceGeneration.current;
     setLoading(true);
     setLoadError("");
-    const pendingInvite = new URLSearchParams(window.location.search).get("invite");
+    const pendingInvite = readPendingInvitationToken();
     const workspaceRequest = pendingInvite
       ? invitationApi.accept(pendingInvite).then(() => {
-          const inviteUrl = new URL(window.location.href);
-          inviteUrl.searchParams.delete("invite");
-          window.history.replaceState({}, "", inviteUrl.toString());
+          clearPendingInvitationToken();
+          setAuthNotice("");
           setNotice("You joined the invited workspace");
           return workspaceApi.get(null);
         })
@@ -919,9 +955,17 @@ export default function App() {
         if (cancelled) return;
         if (error.status === 401) {
           clearStoredWorkspaceId();
+          if (pendingInvite) {
+            setAuthNotice("This invitation must be accepted with Google using the same verified email address it was sent to.");
+          }
+          setIsAuthenticated(false);
+          setData(null);
+        } else if (error.status === 403 && /google|invitation/i.test(error.message || "") && pendingInvite) {
+          setAuthNotice(error.message || "Sign in with Google using the email address the invitation was sent to.");
           setIsAuthenticated(false);
           setData(null);
         } else {
+          if (error.status === 404 && pendingInvite) clearPendingInvitationToken();
           if (error.status === 403 && getStoredWorkspaceId()) {
             clearStoredWorkspaceId();
             return workspaceApi.get(null).then((workspace) => {
@@ -1159,6 +1203,7 @@ export default function App() {
     setIsAuthenticated(true);
     setActiveView("Overview");
     setLoadError("");
+    setAuthNotice("");
   }
 
   async function logout() {
@@ -1314,12 +1359,14 @@ export default function App() {
 
   async function createInvitation(values) {
     const invitation = await invitationApi.create(values);
-    const items = await invitationApi.list();
-    setInvitations(items);
+    setInvitations((current) => [
+      { id: invitation.id, email: invitation.email, role: invitation.role, expires_at: invitation.expires_at },
+      ...current.filter((item) => item.id !== invitation.id)
+    ]);
     setNotice(invitation.email_sent
       ? "Invitation email sent"
       : "Invitation link created — copy and share it manually");
-    return window.location.origin + "/?invite=" + encodeURIComponent(invitation.token);
+    return buildInvitationLink(window.location.origin, invitation.token);
   }
 
   async function revokeInvitation(invitationId) {
@@ -1511,6 +1558,15 @@ export default function App() {
     }
   }
 
+  // Stable callback identities let memoized board columns/cards skip shell-only renders.
+  const stableOpenTask = useStableEvent(openTask);
+  const stableOpenNewTask = useStableEvent(openNewTask);
+  const stableQuickAddTask = useStableEvent(quickAddTask);
+  const stableMoveTask = useStableEvent(moveTask);
+  const stableCreateList = useStableEvent(createList);
+  const stableRenameList = useStableEvent(renameList);
+  const stableDeleteList = useStableEvent(deleteList);
+
   async function retryWorkspaceLoad() {
     setLoading(true);
     setLoadError("");
@@ -1533,13 +1589,13 @@ export default function App() {
             tasks={filteredBoardTasks}
             users={data.users}
             taskAssignees={data.task_assignees}
-            onOpenTask={openTask}
-            onAddTask={openNewTask}
-            onQuickAddTask={quickAddTask}
-            onMoveTask={moveTask}
-            onCreateList={createList}
-            onRenameList={renameList}
-            onDeleteList={deleteList}
+            onOpenTask={stableOpenTask}
+            onAddTask={stableOpenNewTask}
+            onQuickAddTask={stableQuickAddTask}
+            onMoveTask={stableMoveTask}
+            onCreateList={stableCreateList}
+            onRenameList={stableRenameList}
+            onDeleteList={stableDeleteList}
             canManageLists={canManageWorkspace}
             currentUserId={data.current_user_id}
             realtimeConnected={!demoMode && realtimeConnected}
@@ -1628,14 +1684,14 @@ export default function App() {
   }
 
   if (hasOAuthError && !isAuthenticated) {
-    return <AuthScreen onAuthenticated={handleAuthenticated} onTryDemo={startDemo} />;
+    return <AuthScreen onAuthenticated={handleAuthenticated} onTryDemo={startDemo} notice={authNotice} />;
   }
 
   // Keep the workspace shell in view during account bootstrap instead of
   // replacing the entire app with a blocking centered loading page.
   if (loading && !data) return <><WorkspaceLoadingSkeleton /><ThemeToggle floating /></>;
 
-  if (!isAuthenticated) return <AuthScreen onAuthenticated={handleAuthenticated} onTryDemo={startDemo} />;
+  if (!isAuthenticated) return <AuthScreen onAuthenticated={handleAuthenticated} onTryDemo={startDemo} notice={authNotice} />;
 
   if (loadError || !data) {
     return (
@@ -1828,33 +1884,37 @@ export default function App() {
         </Suspense>
       )}
       {projectPulseEnabled && projectPulseOpen && (
-        <ProjectPulseDashboard
-          key={data.current_workspace_id}
-          onClose={() => setProjectPulseOpen(false)}
-          boards={data.boards}
-          onOpenTask={(taskId) => {
-            const task = data.tasks.find((item) => item.id === taskId);
-            if (task) {
-              setProjectPulseOpen(false);
-              openTask(task);
-            } else {
-              setNotice("This task is not in your current workspace snapshot. Refresh the workspace and try again.");
-            }
-          }}
-        />
+        <Suspense fallback={null}>
+          <ProjectPulseDashboard
+            key={data.current_workspace_id}
+            onClose={() => setProjectPulseOpen(false)}
+            boards={data.boards}
+            onOpenTask={(taskId) => {
+              const task = data.tasks.find((item) => item.id === taskId);
+              if (task) {
+                setProjectPulseOpen(false);
+                openTask(task);
+              } else {
+                setNotice("This task is not in your current workspace snapshot. Refresh the workspace and try again.");
+              }
+            }}
+          />
+        </Suspense>
       )}
       {aiAssistantOpen && (
-        <AiAssistantPanel
-          key={data.current_workspace_id}
-          onClose={() => setAiAssistantOpen(false)}
-          boards={data.boards}
-          lists={data.lists}
-          activeBoardId={activeBoardId}
-          onTaskCreated={async () => {
-            try { await refreshWorkspace(); } catch {}
-            setNotice("AI task proposal created after your approval");
-          }}
-        />
+        <Suspense fallback={null}>
+          <AiAssistantPanel
+            key={data.current_workspace_id}
+            onClose={() => setAiAssistantOpen(false)}
+            boards={data.boards}
+            lists={data.lists}
+            activeBoardId={activeBoardId}
+            onTaskCreated={async () => {
+              try { await refreshWorkspace(); } catch {}
+              setNotice("AI task proposal created after your approval");
+            }}
+          />
+        </Suspense>
       )}
       {notice && (
         <div

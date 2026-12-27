@@ -41,6 +41,10 @@ fn hash_token(token: &str) -> String {
     digest.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
+fn google_identity_matches_invitation(google_email: Option<&str>, invited_email: &str) -> bool {
+    google_email.is_some_and(|email| email.eq_ignore_ascii_case(invited_email))
+}
+
 fn is_valid_email(email: &str) -> bool {
     let email = email.trim();
     if email.len() > 254 || email.chars().any(char::is_whitespace) {
@@ -144,19 +148,11 @@ async fn list_invitations(
 }
 
 
-fn invitation_url(token: &str) -> Option<String> {
-    let origin = std::env::var("FRONTEND_REDIRECT_ORIGIN")
-        .ok()
-        .or_else(|| {
-            std::env::var("FRONTEND_ORIGIN").ok().and_then(|value| {
-                value.split(',').next().map(|entry| entry.trim().to_owned())
-            })
-        })
-        .filter(|value| !value.is_empty())?;
-
+fn invitation_url_for_origin(origin: &str, token: &str, production: bool) -> Option<String> {
+    if token.len() != 64 || !token.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return None;
+    }
     let mut url = Url::parse(origin.trim_end_matches('/')).ok()?;
-    let production = std::env::var("CAMPUSFORGE_ENV")
-        .is_ok_and(|value| value.eq_ignore_ascii_case("production"));
     if url.host_str().is_none()
         || !url.username().is_empty()
         || url.password().is_some()
@@ -169,9 +165,27 @@ fn invitation_url(token: &str) -> Option<String> {
         return None;
     }
 
+    // Keep the bearer token in the fragment: browsers do not send fragments
+    // in HTTP requests or Referer headers. The frontend immediately moves it to
+    // tab-scoped sessionStorage and removes it from the visible URL.
     url.set_path("/");
-    url.query_pairs_mut().append_pair("invite", token);
+    url.set_query(None);
+    url.set_fragment(Some(&format!("invite={token}")));
     Some(url.to_string())
+}
+
+fn invitation_url(token: &str) -> Option<String> {
+    let origin = std::env::var("FRONTEND_REDIRECT_ORIGIN")
+        .ok()
+        .or_else(|| {
+            std::env::var("FRONTEND_ORIGIN").ok().and_then(|value| {
+                value.split(',').next().map(|entry| entry.trim().to_owned())
+            })
+        })
+        .filter(|value| !value.is_empty())?;
+    let production = std::env::var("CAMPUSFORGE_ENV")
+        .is_ok_and(|value| value.eq_ignore_ascii_case("production"));
+    invitation_url_for_origin(&origin, token, production)
 }
 
 async fn create_invitation(
@@ -536,7 +550,28 @@ async fn accept_invitation(
         .map_err(|cause| internal_error(cause, "Could not verify account email"))?
         .ok_or(error(StatusCode::UNAUTHORIZED, "Signed-in account not found"))?;
     if !user_email.eq_ignore_ascii_case(&invited_email) {
-        return Err(error(StatusCode::FORBIDDEN, "Sign in using the email address this invitation was sent to"));
+        return Err(error(
+            StatusCode::FORBIDDEN,
+            "Sign in with Google using the exact email address this invitation was sent to.",
+        ));
+    }
+
+    // OAuth stores an oauth_accounts row only after Google returns a verified
+    // email claim. Require that exact Google identity and email for invite acceptance.
+    let google_email: Option<String> = sqlx::query_scalar(
+        "SELECT email FROM oauth_accounts
+          WHERE user_id=$1 AND provider='google'
+          LIMIT 1",
+    )
+    .bind(user_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|cause| internal_error(cause, "Could not verify Google invitation identity"))?;
+    if !google_identity_matches_invitation(google_email.as_deref(), &invited_email) {
+        return Err(error(
+            StatusCode::FORBIDDEN,
+            "Accept this invitation by signing in with Google using the exact verified email address it was sent to.",
+        ));
     }
 
     let invitation_role: String = sqlx::query_scalar("SELECT role FROM invitations WHERE id = $1")
@@ -609,6 +644,44 @@ mod tests {
     }
 
     #[test]
+    fn invitation_tokens_use_random_unpredictable_values_and_only_hashes_are_stored() {
+        let first = make_token();
+        let second = make_token();
+        assert_eq!(first.len(), 64);
+        assert!(first.bytes().all(|byte| byte.is_ascii_hexdigit()));
+        assert_ne!(first, second);
+        assert_eq!(hash_token(&first).len(), 64);
+        assert_ne!(hash_token(&first), first);
+        assert_eq!(hash_token(&first), hash_token(&first));
+    }
+
+    #[test]
+    fn invitation_links_put_only_a_single_use_token_in_the_fragment() {
+        let token = "0123456789abcdef".repeat(4);
+        let link = invitation_url_for_origin("https://campusforge.example/", &token, true)
+            .expect("a valid HTTPS invitation origin should be accepted");
+        let url = Url::parse(&link).expect("the invitation link should be a valid URL");
+        assert_eq!(url.query(), None);
+        let expected_fragment = format!("invite={token}");
+        assert_eq!(url.fragment(), Some(expected_fragment.as_str()));
+        assert!(invitation_url_for_origin("http://campusforge.example", &token, true).is_none());
+        assert!(invitation_url_for_origin("https://user:password@campusforge.example", &token, true).is_none());
+    }
+
+    #[test]
+    fn invitation_acceptance_requires_a_matching_google_verified_email() {
+        assert!(google_identity_matches_invitation(
+            Some("student@gmail.com"),
+            "STUDENT@gmail.com"
+        ));
+        assert!(!google_identity_matches_invitation(
+            Some("other@gmail.com"),
+            "student@gmail.com"
+        ));
+        assert!(!google_identity_matches_invitation(None, "student@gmail.com"));
+    }
+
+    #[test]
     fn invitation_email_validation_rejects_malformed_addresses() {
         assert!(is_valid_email("student@example.edu"));
         assert!(is_valid_email("student+team@example.co.in"));
@@ -620,9 +693,12 @@ mod tests {
 }
 
 pub fn router() -> Router<AppState> {
+    // Expose both canonical and trailing-slash collection paths. Older preview
+    // clients used the slash form; the current client uses the canonical path.
     Router::new()
-        .route("/", get(list_invitations).post(create_invitation))
-        .route("/accept", post(accept_invitation))
-        .route("/{invitation_id}", delete(revoke_invitation))
-        .route("/members/{member_id}/role", patch(update_member_role))
+        .route("/invitations", get(list_invitations).post(create_invitation))
+        .route("/invitations/", get(list_invitations).post(create_invitation))
+        .route("/invitations/accept", post(accept_invitation))
+        .route("/invitations/{invitation_id}", delete(revoke_invitation))
+        .route("/invitations/members/{member_id}/role", patch(update_member_role))
 }

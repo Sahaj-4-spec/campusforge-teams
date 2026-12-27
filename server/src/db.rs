@@ -34,6 +34,17 @@ pub async fn connect(database_url: &str) -> Result<PgPool, sqlx::Error> {
         .await
 }
 
+/// A small direct/session-affine pool for PostgreSQL features that do not work
+/// through Neon PgBouncer transaction pooling, such as LISTEN and NOTIFY.
+pub async fn connect_session_affine(database_url: &str) -> Result<PgPool, sqlx::Error> {
+    PgPoolOptions::new()
+        .max_connections(2)
+        .min_connections(1)
+        .acquire_timeout(Duration::from_secs(10))
+        .connect(database_url)
+        .await
+}
+
 /// Apply pending SQLx migrations using a protected release credential.
 /// The long-running API should use `connect` with a DML-only runtime role.
 pub async fn connect_and_migrate(database_url: &str) -> Result<PgPool, sqlx::Error> {

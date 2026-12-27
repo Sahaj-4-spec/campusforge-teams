@@ -48,7 +48,7 @@ Complete this matrix with synthetic workspace data first. Do not use real studen
 | B5-10 | Kill switch | Disabling `CAMPUSFORGE_AI_ENABLED` immediately prevents provider calls | Configuration gate exists; operator drill pending |
 | B5-11 | Accessibility and mobile UX | Keyboard focus, labels, screen-reader status, modal focus return, and mobile layout pass | Component implements accessible dialog behavior; human audit pending |
 | B5-12 | Provider egress and secret handling | No key in browser bundle, request logs, Git history, redirects, or proxy environment | Server-only config and network protections exist; live provider audit pending |
-| B5-13 | Deterministic preview simulator | Preview-only flag is rejected outside `CAMPUSFORGE_ENV=preview`; backend provider flag stays false; all seven modes return bounded, labelled local output; task proposals still require explicit approval | Unit tests added; preview browser acceptance pending |
+| B5-13 | Deterministic preview simulator | Preview-only flag is rejected outside `CAMPUSFORGE_ENV=preview`; backend provider flag stays false; all nine modes return bounded, labelled local output; task proposals still require explicit approval | Unit tests added; preview browser acceptance pending |
 
 Record the tester, test account roles, commit SHA, date, test evidence, and pass/fail result for each manual scenario. Use synthetic content such as fake access tokens and invented task descriptions.
 

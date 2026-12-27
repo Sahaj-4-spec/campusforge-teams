@@ -1,0 +1,127 @@
+.cf-chat-voice-composer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line, #e9e8f2);
+  border-radius: 12px;
+  background: var(--surface-soft, #faf9fd);
+}
+.cf-chat-voice-composer > small {
+  flex-basis: 100%;
+  color: var(--muted, #8b8c9c);
+  font-size: 10px;
+}
+.cf-chat-voice-record,
+.cf-chat-voice-stop,
+.cf-chat-voice-cancel,
+.cf-voice-load-button {
+  display: inline-flex;
+  min-height: 34px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 11px;
+  border: 1px solid var(--line, #e4e3ee);
+  border-radius: 9px;
+  color: var(--text, #38384d);
+  background: var(--surface, #fff);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.cf-chat-voice-record:hover,
+.cf-chat-voice-stop:hover,
+.cf-chat-voice-cancel:hover,
+.cf-voice-load-button:hover {
+  border-color: #b8b1ef;
+  background: #f6f4ff;
+}
+.cf-chat-voice-record:disabled,
+.cf-chat-voice-stop:disabled,
+.cf-chat-voice-cancel:disabled,
+.cf-voice-load-button:disabled {
+  cursor: not-allowed;
+  opacity: .55;
+}
+.cf-chat-recording-state,
+.cf-chat-voice-preview {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px;
+}
+.cf-chat-recording-state strong {
+  margin-right: auto;
+  color: #b34055;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.cf-chat-recording-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #d84c63;
+  box-shadow: 0 0 0 4px rgba(216, 76, 99, .12);
+  animation: cf-recording-pulse 1.2s ease-in-out infinite;
+}
+.cf-chat-voice-stop {
+  border-color: #e7a3ad;
+  color: #a72d46;
+}
+.cf-chat-voice-preview audio {
+  width: min(340px, 100%);
+  height: 34px;
+  flex: 1 1 220px;
+}
+.cf-chat-voice-preview > span {
+  color: var(--muted, #858699);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.cf-chat-voice-preview .ref-primary-button {
+  min-height: 34px;
+  font-size: 11px;
+}
+.cf-voice-message-player {
+  display: grid;
+  width: min(360px, 100%);
+  gap: 5px;
+  margin-top: 5px;
+}
+.cf-voice-message-player audio {
+  width: 100%;
+  height: 38px;
+}
+.cf-voice-load-button {
+  justify-content: flex-start;
+  width: fit-content;
+  color: #5c50c9;
+  background: #f8f7ff;
+}
+.cf-voice-load-button span {
+  margin-left: 8px;
+  color: var(--muted, #858699);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.cf-voice-message-error {
+  color: #b34055;
+  font-size: 10px;
+}
+@keyframes cf-recording-pulse {
+  50% { opacity: .42; transform: scale(.82); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cf-chat-recording-dot { animation: none; }
+}
+@media (max-width: 560px) {
+  .cf-chat-voice-preview audio { flex-basis: 100%; }
+  .cf-chat-recording-state,
+  .cf-chat-voice-preview { align-items: stretch; }
+  .cf-chat-voice-preview .ref-primary-button,
+  .cf-chat-voice-preview .cf-chat-voice-cancel { flex: 1; }
+}

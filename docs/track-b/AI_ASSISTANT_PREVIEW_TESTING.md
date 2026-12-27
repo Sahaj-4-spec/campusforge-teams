@@ -1,7 +1,7 @@
 # Track B — AI Assistant Preview Testing
 
 **Environment:** isolated Render preview only.  
-**Purpose:** exercise the assistant panel, authorized context retrieval, seven mode flows, task-proposal review and approval without configuring or calling a paid AI provider.  
+**Purpose:** exercise the assistant panel, authorized context retrieval, nine mode flows, task-proposal review and approval without configuring or calling a paid AI provider.  
 **Important:** this is a deterministic rules-based simulator, not a generative model. It does not validate model reasoning, factual quality, prompt-injection resistance of a live model, provider latency or provider billing.
 
 ## 1. Safety configuration
@@ -36,6 +36,8 @@ The authenticated `GET /api/ai/status` response should return `enabled=true`, `p
 | Mode | Test action | Expected preview behavior |
 |---|---|---|
 | Ask | Ask what is overdue or urgent | Returns a labelled, deterministic snapshot of the current authorized sample. It explicitly says free-form generative reasoning is unavailable in simulator mode. |
+| Agent | Choose “Plan my next sprint” | Loads the authorized project/task, meeting-note and shared-channel context and returns a bounded deterministic plan with reviewable task suggestions. It does not invoke external tools or mutate records. |
+| Research | Choose “Research project status” | Produces an internal evidence brief across accessible projects/tasks, meeting notes and shared-channel messages. It does not search the public web or include private direct messages. |
 | Summary | Choose “Summarize this project” | Shows project count, task sample count, open/completed, overdue, due-soon, and high/urgent counts plus task references. |
 | Task plan | Choose “Break down a deliverable” | Generates up to five rules-based follow-up suggestions sourced to existing open tasks. It does not mutate tasks. |
 | Risk review | Ask for current delivery risks | Lists overdue and high/urgent task signals with source references. It does not infer blocker state because that field is not present in this assistant context. |
@@ -48,7 +50,7 @@ Every response is labelled as local preview output. Token usage is absent becaus
 ## 4. Test the human-approved proposal workflow
 
 1. Select a project with open tasks.
-2. Select **Task plan** and send the starter prompt.
+2. Select **Agent** or **Task plan** and send a starter prompt.
 3. Review the deterministic suggestions and source references.
 4. Choose a destination column using **Create in**.
 5. Select **Save proposal for approval**.
@@ -57,7 +59,7 @@ Every response is labelled as local preview output. Token usage is absent becaus
 8. For a separate test proposal, approve it as an authorized writer and verify tasks are created only after the explicit approval action.
 9. Repeat as a viewer or a user without board write access; save/approve must be denied by the existing backend authorization checks.
 
-The simulator itself is read-only. Only the separate proposal approval transaction can create tasks. A task plan is a suggestion, not a completed mutation.
+The simulator itself is read-only. Agent and Task Plan outputs are suggestions only. Only the separate proposal approval transaction can create tasks after permissions and project state are checked again.
 
 ## 5. Negative and security checks
 
@@ -67,6 +69,8 @@ The simulator itself is read-only. Only the separate proposal approval transacti
 - Select an inaccessible board or file: no cross-board/workspace content may be returned.
 - Use a pending/infected/oversized/non-text file: file summary must reject it.
 - Verify response headers include `Cache-Control: no-store`.
+- Verify Agent/Research context excludes direct messages and unselected file contents.
+- Verify Research output clearly states that public-web search was not used in deterministic preview mode.
 - Verify logs contain no prompt, conversation, task content, file text, API key, or provider request details.
 - Verify the preview daily quota returns a safe rate-limit response at 5 requests/user or 25 requests/workspace.
 - Verify `CAMPUSFORGE_AI_ENABLED=false` remains unchanged before and after the test.

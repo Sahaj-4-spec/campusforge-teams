@@ -132,8 +132,8 @@ export const listApi = {
 };
 
 export const invitationApi = {
-  list: () => request("/api/invitations/"),
-  create: (values) => request("/api/invitations/", { method: "POST", body: values }),
+  list: () => request("/api/invitations"),
+  create: (values) => request("/api/invitations", { method: "POST", body: values }),
   revoke: (invitationId) => request("/api/invitations/" + encodeURIComponent(invitationId), { method: "DELETE" }),
   updateMemberRole: (userId, role) => request("/api/invitations/members/" + encodeURIComponent(userId) + "/role", { method: "PATCH", body: { role } }),
   accept: (token) => request("/api/invitations/accept", { method: "POST", body: { token } })
@@ -229,6 +229,14 @@ export const filesApi = {
   preview: async (fileId) => {
     const response = await authorizedFetch("/api/files/" + encodeURIComponent(fileId) + "/preview", { accept: "*/*" });
     return URL.createObjectURL(await response.blob());
+  },
+  audioUrl: async (fileId) => {
+    const response = await authorizedFetch("/api/files/" + encodeURIComponent(fileId) + "/download", { accept: "audio/*" });
+    const blob = await response.blob();
+    if (!blob.type.startsWith("audio/")) {
+      throw new Error("This attachment is not a supported audio message.");
+    }
+    return URL.createObjectURL(blob);
   },
   upload: async (formData) => {
     const response = await authorizedFetch("/api/files", { method: "POST", body: formData });
